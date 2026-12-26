@@ -45,11 +45,16 @@ def mp3(audio, path, rate, title=None):
     subprocess.run([*command, "-c:a", "libmp3lame", "-b:a", rate, str(path)], input=audio.T.astype("<f4").tobytes(), check=True)
 
 
+def spans_of(total):
+    """The first and last sample of every piece."""
+    step, lap = PIECE["seconds"] * RATE, round(PIECE["overlap"] * RATE)
+    return [(max(0, index * step - lap), min(total, (index + 1) * step + lap)) for index in range(-(-total // step))]
+
+
 def pieces(audio, folder, stem, rate):
     """Short files that overlap a little, so that a phone starts after the first one and never holds the whole song."""
-    total, step, lap = audio.shape[-1], PIECE["seconds"] * RATE, round(PIECE["overlap"] * RATE)
-    for index in range(-(-total // step)):
-        mp3(audio[..., max(0, index * step - lap) : (index + 1) * step + lap], Path(folder) / f"{stem}.{index}.mp3", rate)
+    for index, (start, end) in enumerate(spans_of(audio.shape[-1])):
+        mp3(audio[..., start:end], Path(folder) / f"{stem}.{index}.mp3", rate)
 
 
 def sung(song, name, home, voice, seed):

@@ -9,7 +9,7 @@ import urllib.parse
 from pathlib import Path
 
 from karaoke.download import download
-from karaoke.score import ROOT, load
+from karaoke.score import ROOT, SONGS, load
 
 FONTS_COMMIT = "d50d12f162efc7bde4ce60f64b03949c56c9f317"
 FONTS = {
@@ -18,15 +18,9 @@ FONTS = {
     "round": ("ofl/huninn/Huninn-Regular.ttf", None),
 }
 PINYIN = "āáǎàēéěèīíǐìōóǒòūúǔùǖǘǚǜüńňǹḿ"
-FILES = [
-    ("vocals.mp4", "videoVocals", "有人聲.mp4"),
-    ("karaoke.mp4", "videoKaraoke", "伴唱.mp4"),
-    ("vocals.mp3", "musicVocals", "有人聲.mp3"),
-    ("karaoke.mp3", "musicKaraoke", "伴唱.mp3"),
-]
 
 
-def songs(root=ROOT / "songs"):
+def songs(root=SONGS):
     """Oldest first, so a new song never takes the place of the one the page opens with."""
     added = {p.parent.name: json.loads(p.read_text("utf8"))["added"] for p in Path(root).glob("*/song.json")}
     return sorted(added, key=lambda name: (added[name], name))
@@ -35,7 +29,7 @@ def songs(root=ROOT / "songs"):
 def letters():
     text = {chr(c) for c in range(32, 127)} | set(PINYIN) | set("，。、：；！？（）「」・／—…♪｜　↔")
     for name in songs():
-        text |= set((ROOT / "songs" / name / "song.json").read_text("utf8"))
+        text |= set((SONGS / name / "song.json").read_text("utf8"))
     text |= set((ROOT / "web" / "strings.js").read_text("utf8"))
     return "".join(sorted(c for c in text if ord(c) >= 32 and ord(c) < 0x1F000))
 
@@ -85,7 +79,6 @@ def assemble(out, source):
         shutil.copy(item, out / item.name) if item.is_file() else None
     fonts(Path(source), out / "fonts", Path(source) / "plain")
     (out / "songs").mkdir(exist_ok=True)
-    (out / "songs" / "index.json").write_text(json.dumps({"songs": [on_the_list(load(name)) for name in songs()]}, ensure_ascii=False), "utf8")
     (out / "version.json").write_text(json.dumps({"commit": os.environ.get("GITHUB_SHA", "")}), "utf8")
     (out / "robots.txt").write_text("User-agent: *\nDisallow: /\n", "utf8")
     (out / ".nojekyll").write_text("", "utf8")
@@ -94,32 +87,12 @@ def assemble(out, source):
         (folder / "pictures").mkdir(parents=True, exist_ok=True)
         for picture in song.data["pictures"]:
             shutil.copy(song.folder / "pictures" / f"{picture}.jpg", folder / "pictures")
-        describe(song, folder)
-
-
-def on_the_list(song):
-    first = song.timing()["speeds"]["normal"]["pictures"][0]["picture"]
-    return {"id": song.id, "title": song.data["title"], "seconds": song.seconds("normal"), "picture": f"songs/{song.id}/pictures/{first}.jpg"}
-
-
-def describe(song, folder):
-    timing = song.timing()
-    timing["downloads"] = []
-    for file, label, ending in FILES:
-        path = folder / "download" / f"{song.id}-{file}"
-        if path.exists():
-            timing["downloads"].append({"file": path.name, "label": label, "saveAs": f"{song.data['title']['zh']}-{ending}", "bytes": path.stat().st_size})
-    (folder / "song.json").write_text(json.dumps(timing, ensure_ascii=False, separators=(",", ":")), "utf8")
+        (folder / "song.json").write_text(json.dumps(song.timing(), ensure_ascii=False, separators=(",", ":")), "utf8")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--out", default="dist")
     parser.add_argument("--fonts", default="build/fonts")
-    parser.add_argument("--describe-only", action="store_true")
     options = parser.parse_args()
-    if options.describe_only:
-        for name in songs():
-            describe(load(name), Path(options.out) / "songs" / name)
-    else:
-        assemble(options.out, options.fonts)
+    assemble(options.out, options.fonts)

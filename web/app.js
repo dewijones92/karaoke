@@ -2,6 +2,7 @@ import { chooseSong } from "./list.js";
 import { offlinePanel } from "./offline-panel.js";
 import { $, clockText, fetchBytes, fetchOk, label, log, make, megabytes, onLanguage, saved } from "./page.js";
 import { Player, sameBeat } from "./player.js";
+import { readList, readSong } from "./song.js";
 import { Stage } from "./stage.js";
 import { STRINGS } from "./strings.js";
 import { stayUpToDate } from "./update.js";
@@ -17,16 +18,17 @@ const loadImage = (address) =>
   });
 
 async function main() {
-  const list = await (await fetchOk("songs/index.json")).json();
+  const address = new URL("songs/index.json", document.baseURI).href;
+  const songs = readList(await (await fetchOk(address)).json(), address);
   const asked = new URLSearchParams(location.search);
   if (asked.has("songs")) {
-    await chooseSong(list.songs);
+    await chooseSong(songs);
     stayUpToDate(() => false);
     return;
   }
   const wanted = asked.get("song");
-  const chosen = list.songs.find((each) => each.id === wanted) ?? list.songs[0];
-  const song = await (await fetchOk(chosen.data)).json();
+  const chosen = songs.find((each) => each.id === wanted) ?? songs[0];
+  const song = readSong(await (await fetchOk(chosen.data)).json(), chosen.data);
 
   const state = { language: saved.read("language", "zh"), speed: "normal", key: "original", lift: 0, wantedLift: 0, imageTrouble: false, trouble: false, saving: false };
   const words = () => STRINGS[state.language];
@@ -45,7 +47,7 @@ async function main() {
     createCanvas: (width, height) => Object.assign(document.createElement("canvas"), { width, height }),
   });
 
-  const variant = () => `${state.speed}${song.keys[state.key] >= 0 ? "+" : ""}${song.keys[state.key]}`;
+  const variant = () => `${state.speed} ${state.key}`;
   const player = new Player({
     createContext: () => new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 44100, latencyHint: "playback" }),
     fetchPiece: (name, stem, index, how) => fetchBytes(song.tracks[name][stem][index], how),

@@ -1,0 +1,516 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dewijones92.github.io/karaoke/schemas/song.schema.json",
+  "title": "One song, the file that `data` in songs/index.json points to",
+  "description": "An address is always relative to this file. All times are seconds from the start of the sound: second 0 of the words is second 0 of every track and every mix, and of a film after its `songStartsAt`. The times of `speeds.slow` belong to the tracks with the speed slow, and so on. The key changes no time. A reader skips fields it does not know.",
+  "type": "object",
+  "required": [
+    "format",
+    "id",
+    "title",
+    "credit",
+    "credits",
+    "keys",
+    "speeds",
+    "pictures",
+    "files",
+    "tracks"
+  ],
+  "properties": {
+    "format": {
+      "description": "Goes up only for a change that an old reader would get wrong. New fields do not raise it. A reader skips an entry whose kind, content, speed, key or type it does not know, so a new word in one of those lists does not raise the number either.",
+      "const": 1
+    },
+    "id": {
+      "description": "The same as in songs/index.json. Never changes once published.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]*$"
+    },
+    "title": {
+      "$ref": "index.schema.json#/$defs/words"
+    },
+    "credit": {
+      "description": "Who wrote the words and the music, as one line to show.",
+      "$ref": "index.schema.json#/$defs/words"
+    },
+    "credits": {
+      "description": "Who made what, one entry for each part. Show the licence with the name where there is one.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "role",
+          "name"
+        ],
+        "properties": {
+          "role": {
+            "enum": [
+              "words",
+              "music",
+              "voice",
+              "piano"
+            ]
+          },
+          "name": {
+            "$ref": "index.schema.json#/$defs/words"
+          },
+          "licence": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "tonic": {
+      "description": "Semitones from C up to the home note of the song in the middle key.",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 11
+    },
+    "keys": {
+      "description": "How many semitones each key is above or below the middle one.",
+      "type": "object",
+      "propertyNames": {
+        "$ref": "#/$defs/key"
+      },
+      "additionalProperties": {
+        "type": "integer"
+      }
+    },
+    "mark": {
+      "description": "The same as in songs/index.json: changes when the sound, the pictures or the words change.",
+      "type": "string",
+      "pattern": "^[0-9a-f]+$"
+    },
+    "bytes": {
+      "description": "The size of all pieces and pictures together.",
+      "type": "integer",
+      "minimum": 1
+    },
+    "pictures": {
+      "description": "The pictures behind the words, by name. `speeds` says when each one is shown.",
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": {
+        "type": "object",
+        "required": [
+          "address",
+          "focus"
+        ],
+        "properties": {
+          "address": {
+            "$ref": "index.schema.json#/$defs/address"
+          },
+          "focus": {
+            "description": "What must stay in view when the picture is cut to another shape: from the left and from the top, 0 to 1.",
+            "type": "array",
+            "prefixItems": [
+              {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              }
+            ],
+            "minItems": 2,
+            "maxItems": 2
+          }
+        }
+      }
+    },
+    "speeds": {
+      "description": "All times, for each speed.",
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": {
+        "$ref": "#/$defs/speed"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/table"
+      }
+    },
+    "files": {
+      "description": "Every finished file of the song. A combination that is not listed does not exist. The two films have one timeline: the same start, the same length and the same picture at every moment, so a reader can switch from one to the other at the same second. So do the two mixed sound files.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/file"
+      }
+    },
+    "tracks": {
+      "description": "The voice, the piano and the guide apart, to be mixed by the reader. A song without a singer has no voice. All tracks of one speed and key have the same length in samples.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/track"
+      }
+    }
+  },
+  "$defs": {
+    "speed": {
+      "enum": [
+        "normal",
+        "slow"
+      ]
+    },
+    "key": {
+      "enum": [
+        "low",
+        "original",
+        "high"
+      ]
+    },
+    "file": {
+      "type": "object",
+      "required": [
+        "address",
+        "bytes",
+        "type",
+        "seconds",
+        "songStartsAt",
+        "kind",
+        "content",
+        "speed",
+        "key"
+      ],
+      "properties": {
+        "address": {
+          "$ref": "index.schema.json#/$defs/address"
+        },
+        "bytes": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "type": {
+          "description": "The media type.",
+          "enum": [
+            "video/mp4",
+            "audio/mpeg"
+          ]
+        },
+        "seconds": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "songStartsAt": {
+          "description": "The second of this file at which second 0 of the song is. It is 0 for every file today. A film with something extra before the song would say so here.",
+          "type": "number",
+          "minimum": 0
+        },
+        "kind": {
+          "enum": [
+            "film",
+            "sound"
+          ]
+        },
+        "content": {
+          "description": "The mix with the singer, or the mix to sing to: piano and a quiet guide of the tune.",
+          "enum": [
+            "withSinger",
+            "withoutSinger"
+          ]
+        },
+        "speed": {
+          "$ref": "#/$defs/speed"
+        },
+        "key": {
+          "$ref": "#/$defs/key"
+        },
+        "saveAs": {
+          "description": "A good name for the saved file.",
+          "type": "string"
+        }
+      }
+    },
+    "track": {
+      "type": "object",
+      "required": [
+        "content",
+        "speed",
+        "key",
+        "type",
+        "seconds",
+        "samples",
+        "sampleRate",
+        "channels",
+        "cutAtStart",
+        "pieces"
+      ],
+      "properties": {
+        "content": {
+          "enum": [
+            "voice",
+            "piano",
+            "guide"
+          ]
+        },
+        "speed": {
+          "$ref": "#/$defs/speed"
+        },
+        "key": {
+          "$ref": "#/$defs/key"
+        },
+        "type": {
+          "const": "audio/mpeg"
+        },
+        "seconds": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "samples": {
+          "description": "The exact length of the whole track, after `cutAtStart` has been cut from every piece.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "sampleRate": {
+          "type": "integer",
+          "minimum": 8000
+        },
+        "channels": {
+          "enum": [
+            1,
+            2
+          ]
+        },
+        "cutAtStart": {
+          "description": "Samples of silence that MP3 puts before every piece. Cut them, unless the decoder already did: then the piece has exactly the promised length. There may be silence after the promised length too: leave it out.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "pieces": {
+          "description": "The track in files that overlap by at least 0.1 s. Piece after piece covers the whole track, and the last one ends exactly at the `samples` of the track. In the overlap both have the same sound, so go from one to the next anywhere in it.",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": [
+              "address",
+              "bytes",
+              "from",
+              "samples"
+            ],
+            "properties": {
+              "address": {
+                "$ref": "index.schema.json#/$defs/address"
+              },
+              "bytes": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "from": {
+                "description": "The sample of the track with which this piece starts, counted after `cutAtStart` has been cut.",
+                "type": "integer",
+                "minimum": 0
+              },
+              "samples": {
+                "type": "integer",
+                "minimum": 1,
+                "description": "The length of this piece, after `cutAtStart` has been cut."
+              }
+            }
+          }
+        }
+      }
+    },
+    "time": {
+      "type": "number",
+      "minimum": 0
+    },
+    "table": {
+      "type": "object",
+      "required": [
+        "seconds",
+        "lines",
+        "pictures",
+        "sections",
+        "beats"
+      ],
+      "properties": {
+        "seconds": {
+          "description": "The length of the song at this speed.",
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "lines": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/line"
+          }
+        },
+        "pictures": {
+          "description": "From `at` on this picture is the one behind the words. The page starts to fade it in 1.1 s before.",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": [
+              "at",
+              "picture"
+            ],
+            "properties": {
+              "at": {
+                "$ref": "#/$defs/time"
+              },
+              "picture": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "sections": {
+          "description": "Where the parts of the song start.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "at"
+            ],
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "at": {
+                "$ref": "#/$defs/time"
+              }
+            }
+          }
+        },
+        "beats": {
+          "description": "The time of every beat. The same number is the same place in the song at every speed, so use it to change the speed without losing the place.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/time"
+          }
+        }
+      }
+    },
+    "line": {
+      "type": "object",
+      "required": [
+        "picture",
+        "place",
+        "appears",
+        "leaves",
+        "start",
+        "end",
+        "dots",
+        "syllables"
+      ],
+      "properties": {
+        "picture": {
+          "description": "The name of the picture behind this line.",
+          "type": "string"
+        },
+        "place": {
+          "description": "Two lines can be on screen at once: the upper one, at the left, and the lower one, at the right. Two lines in the same place are never on screen together.",
+          "enum": [
+            "upper",
+            "lower"
+          ]
+        },
+        "appears": {
+          "description": "When the line comes on screen. The page fades it in for 0.3 s from here.",
+          "$ref": "#/$defs/time"
+        },
+        "leaves": {
+          "description": "When the line has gone. The page fades it out in the 0.25 s before.",
+          "$ref": "#/$defs/time"
+        },
+        "start": {
+          "description": "When the first syllable is sung.",
+          "$ref": "#/$defs/time"
+        },
+        "end": {
+          "description": "When the last syllable ends.",
+          "$ref": "#/$defs/time"
+        },
+        "dots": {
+          "description": "The count-in, empty for most lines: one dot for each beat before the line. All come on together and go out one a beat. The first one is next to the words and goes out last.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "from",
+              "until"
+            ],
+            "properties": {
+              "from": {
+                "$ref": "#/$defs/time"
+              },
+              "until": {
+                "$ref": "#/$defs/time"
+              }
+            }
+          }
+        },
+        "syllables": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/syllable"
+          }
+        }
+      }
+    },
+    "syllable": {
+      "description": "The colour crosses the syllable evenly from `start` to `end`, then waits at its edge until the next one starts.",
+      "type": "object",
+      "required": [
+        "char",
+        "start",
+        "end",
+        "notes"
+      ],
+      "properties": {
+        "char": {
+          "description": "What is written: a character, or a syllable of a word.",
+          "type": "string",
+          "minLength": 1
+        },
+        "pinyin": {
+          "description": "How a Chinese character is read. Not there for other languages.",
+          "type": "string",
+          "minLength": 1
+        },
+        "space": {
+          "description": "True when a space follows, for languages that put spaces between words.",
+          "const": true
+        },
+        "gap": {
+          "description": "True when the singer pauses before this syllable in the middle of a line, so leave some room before it.",
+          "const": true
+        },
+        "start": {
+          "$ref": "#/$defs/time"
+        },
+        "end": {
+          "$ref": "#/$defs/time"
+        },
+        "notes": {
+          "description": "The notes of this syllable: start, end and the pitch as a MIDI number in C. Add `tonic` and the semitones of the key to get what is heard.",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "array",
+            "prefixItems": [
+              {
+                "$ref": "#/$defs/time"
+              },
+              {
+                "$ref": "#/$defs/time"
+              },
+              {
+                "type": "integer"
+              }
+            ],
+            "minItems": 3,
+            "maxItems": 3
+          }
+        }
+      }
+    }
+  }
+}

@@ -4,6 +4,7 @@
   "listenersKnowIt": false,
   "title": { "zh": "我歌唱的理由有很多", "en": "I Have Many Reasons to Sing" },
   "credit": { "zh": "詞曲 金承志", "en": "Words and music Jin Chengzhi" },
+  "credits": {"words": {"zh": "金承志", "en": "Jin Chengzhi"}, "music": {"zh": "金承志", "en": "Jin Chengzhi"}},
   "tonic": 2,
   "beatsPerBar": 4,
   "tempo": {
