@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { open, startPlaying } from "./helpers.mjs";
+import { faultsOnScreen, open, startPlaying } from "./helpers.mjs";
 
 const turned = ({ width, height }) => ({ width: height, height: width });
 
@@ -39,6 +39,8 @@ test("everything is big enough for a finger and nothing scrolls sideways", async
     await turnTo(page, size);
     expect(await page.evaluate(tooSmall)).toEqual([]);
     expect(await page.evaluate(sideways)).toBeLessThanOrEqual(0);
+    expect(await page.evaluate(faultsOnScreen)).toEqual([]);
+    expect(await page.evaluate(() => window.karaoke.state.lift - window.karaoke.state.wantedLift), "the words are at their place at once").toBe(0);
     await page.screenshot({ path: `test-results/phone/${project.name}-${size.width}x${size.height}.png`, caret: "initial" });
   }
 });

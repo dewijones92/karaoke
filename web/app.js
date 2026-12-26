@@ -326,8 +326,10 @@ async function main() {
     const barUp = immersive() && !document.documentElement.classList.contains("quiet");
     const ratio = canvas.height / Math.max(1, canvas.getBoundingClientRect().height);
     state.wantedLift = barUp ? $("#bar").offsetHeight * ratio : 0;
+    const shape = `${canvas.width} ${canvas.height}`;
     state.lift += (state.wantedLift - state.lift) * 0.2;
-    if (Math.abs(state.wantedLift - state.lift) < 1) state.lift = state.wantedLift;
+    if (state.shape !== shape || Math.abs(state.wantedLift - state.lift) < 1) state.lift = state.wantedLift;
+    state.shape = shape;
     const poster = !player.playing && player.offset === 0;
     stage.draw(context, canvas.width, canvas.height, poster ? 3.5 : time, { lift: state.lift });
     requestAnimationFrame(frame);
