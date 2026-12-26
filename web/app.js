@@ -64,8 +64,7 @@ const card = (song, language) => {
   const picture = Object.assign(document.createElement("img"), { src: song.picture, alt: "", width: 1344, height: 756 });
   const words = document.createElement("span");
   const title = Object.assign(document.createElement("strong"), { textContent: song.title[language] });
-  const seconds = Math.round(song.seconds);
-  words.append(title, Object.assign(document.createElement("small"), { className: "length", textContent: `⏱️ ${clockText(seconds)}` }));
+  words.append(title, Object.assign(document.createElement("small"), { className: "length", textContent: `⏱️ ${clockText(song.seconds)}` }));
   link.append(picture, words);
   return link;
 };

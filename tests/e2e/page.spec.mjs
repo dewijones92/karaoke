@@ -303,10 +303,12 @@ for (const size of ["small-phone-portrait", "phone-portrait", "phone-landscape",
 test("a card opens its song, and the way back is always there", async ({ page }) => {
   await page.setViewportSize(SIZES["phone-portrait"]);
   await page.goto("./?songs");
+  const length = (await page.locator("#list .length").nth(1).textContent()).replace("⏱️ ", "");
   await page.locator("#list .cards a").nth(1).click();
   await expect(page).toHaveURL(/\?song=reasons$/);
   await expect(page.locator("html")).toHaveAttribute("data-ready", "yes");
   await startPlaying(page);
+  await expect(page.locator("#end")).toHaveText(length);
   await page.locator("#home").click();
   await expect(page.locator("#list .cards a").first()).toBeVisible();
   await page.goBack();
