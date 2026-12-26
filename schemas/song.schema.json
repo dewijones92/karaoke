@@ -1,0 +1,77 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dewijones92.github.io/karaoke/schemas/song.schema.json",
+  "title": "One song, the file that `data` in songs/index.json points to",
+  "description": "DRAFT, the part about files. Words and times follow. An address is always relative to this file. All times are seconds from the start of the sound. A reader skips fields it does not know.",
+  "type": "object",
+  "required": ["format", "id", "title", "keys", "files"],
+  "properties": {
+    "format": { "description": "Goes up only for a change that an old reader would get wrong. New fields do not raise it.", "const": 1 },
+    "id": { "description": "The same as in songs/index.json. Never changes once published.", "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
+    "title": { "$ref": "index.schema.json#/$defs/words" },
+    "keys": {
+      "description": "How many semitones each key is above or below the middle one.",
+      "type": "object",
+      "propertyNames": { "$ref": "#/$defs/key" },
+      "additionalProperties": { "type": "integer" }
+    },
+    "files": {
+      "description": "Every finished file of the song. A combination that is not listed does not exist. The two films have one timeline: the same start, the same length and the same picture at every moment, so a reader can switch from one to the other at the same second. So do the two mixed sound files.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/file" }
+    },
+    "tracks": {
+      "description": "The voice, the piano and the guide apart, to be mixed by the reader. A song without a singer has no voice. All tracks of one speed and key have the same length in samples.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/track" }
+    }
+  },
+  "$defs": {
+    "speed": { "enum": ["normal", "slow"] },
+    "key": { "enum": ["low", "original", "high"] },
+    "file": {
+      "type": "object",
+      "required": ["address", "bytes", "type", "seconds", "kind", "content", "speed", "key"],
+      "properties": {
+        "address": { "$ref": "index.schema.json#/$defs/address" },
+        "bytes": { "type": "integer", "minimum": 1 },
+        "type": { "description": "The media type.", "enum": ["video/mp4", "audio/mpeg"] },
+        "seconds": { "type": "number", "exclusiveMinimum": 0 },
+        "kind": { "enum": ["film", "sound"] },
+        "content": { "description": "The mix with the singer, or the mix to sing to: piano and a quiet guide of the tune.", "enum": ["withSinger", "withoutSinger"] },
+        "speed": { "$ref": "#/$defs/speed" },
+        "key": { "$ref": "#/$defs/key" }
+      }
+    },
+    "track": {
+      "type": "object",
+      "required": ["content", "speed", "key", "type", "seconds", "samples", "sampleRate", "channels", "cutAtStart", "pieces"],
+      "properties": {
+        "content": { "enum": ["voice", "piano", "guide"] },
+        "speed": { "$ref": "#/$defs/speed" },
+        "key": { "$ref": "#/$defs/key" },
+        "type": { "const": "audio/mpeg" },
+        "seconds": { "type": "number", "exclusiveMinimum": 0 },
+        "samples": { "description": "The exact length of the whole track.", "type": "integer", "minimum": 1 },
+        "sampleRate": { "type": "integer", "minimum": 8000 },
+        "channels": { "enum": [1, 2] },
+        "cutAtStart": { "description": "Samples of silence that MP3 puts before every piece. Cut them, unless the decoder already did: then the piece has exactly the promised length.", "type": "integer", "minimum": 0 },
+        "pieces": {
+          "description": "The track in files that overlap a little. Piece after piece covers the whole track. In the overlap both have the same sound, so go from one to the next anywhere in it.",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": ["address", "bytes", "from", "samples"],
+            "properties": {
+              "address": { "$ref": "index.schema.json#/$defs/address" },
+              "bytes": { "type": "integer", "minimum": 1 },
+              "from": { "description": "The sample of the track with which this piece starts.", "type": "integer", "minimum": 0 },
+              "samples": { "type": "integer", "minimum": 1 }
+            }
+          }
+        }
+      }
+    }
+  }
+}

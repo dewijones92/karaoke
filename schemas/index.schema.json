@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dewijones92.github.io/karaoke/schemas/index.schema.json",
+  "title": "The list of songs, songs/index.json",
+  "description": "DRAFT. This file is the only one with a fixed address. Every other address is found by following the ones in it. An address is always relative to the file that names it. A reader skips fields it does not know.",
+  "type": "object",
+  "required": ["format", "songs"],
+  "properties": {
+    "format": {
+      "description": "Goes up only for a change that an old reader would get wrong. New fields do not raise it. A reader that finds a higher number than it knows says so and does not guess.",
+      "const": 1
+    },
+    "songs": {
+      "description": "In the order in which the page shows them.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/song" }
+    }
+  },
+  "$defs": {
+    "words": {
+      "description": "The same text in Traditional Chinese and in English.",
+      "type": "object",
+      "required": ["zh", "en"],
+      "properties": { "zh": { "type": "string", "minLength": 1 }, "en": { "type": "string", "minLength": 1 } }
+    },
+    "address": {
+      "description": "Relative to the file that names it. It can change with every new version of the site, so read it again and do not keep it.",
+      "type": "string",
+      "format": "uri-reference",
+      "pattern": "^[^/:]+(/[^/:]+)*$"
+    },
+    "song": {
+      "type": "object",
+      "required": ["id", "title", "credit", "seconds", "picture", "data"],
+      "properties": {
+        "id": { "description": "Never changes once published, and is never given to another song.", "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
+        "title": { "$ref": "#/$defs/words" },
+        "credit": { "description": "Who wrote the words and the music, as one line to show.", "$ref": "#/$defs/words" },
+        "seconds": { "description": "How long the song is at normal speed.", "type": "number", "exclusiveMinimum": 0 },
+        "picture": { "description": "A picture for the card of the song, 16:9.", "$ref": "#/$defs/address" },
+        "data": { "description": "The file with everything else about the song. See song.schema.json.", "$ref": "#/$defs/address" }
+      }
+    }
+  }
+}
