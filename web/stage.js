@@ -185,7 +185,7 @@ export class Stage {
     if (card) this.drawCard(ctx, width, height, time, cardEnd);
     this.drawSideTitle(ctx, width, height, time, card ? ease((time - cardEnd) / 1.2) : 1, lift);
     const shown = linesOnScreen(this.lines, time);
-    shown.forEach((item) => this.drawLine(ctx, width, height, time, item, lift));
+    for (const item of shown) this.drawLine(ctx, width, height, time, item, lift);
     if (!shown.length) this.drawBetween(ctx, width, height, time, lift);
     ctx.restore();
   }

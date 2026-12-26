@@ -10,6 +10,7 @@ from karaoke.listen import listen, recognised, syllables
 from karaoke.score import load, plain, variant
 
 STEP = 0.005
+TONE_FRAMES = 4
 
 
 def pitch_track(audio, rate):
@@ -60,7 +61,11 @@ def onsets(song, audio, rate, track, speed, window):
         low, high = max(0, round((start - 0.4) / STEP)), round((start + 0.5) / STEP)
         breath = low + int(np.argmin(loud[low : round((start + 0.15) / STEP)]))
         toned = np.interp(np.arange(breath, high) * STEP, times, hertz > 0) > 0.5
-        begun = np.nonzero((loud[breath:high] > floor)[: len(toned)] & toned[: len(loud[breath:high])])[0]
+        size = min(len(toned), len(loud) - breath)
+        sung = (loud[breath : breath + size] > floor) & toned[:size]
+        stopped = int(np.argmin(toned[:size]))
+        steady = np.convolve(sung, np.ones(TONE_FRAMES), "valid") == TONE_FRAMES
+        begun = stopped + np.nonzero(steady[stopped:])[0]
         out.append({"line": number, "at": round(start, 2), "late": round(float((breath + begun[0]) * STEP - start), 3) if len(begun) else None, "breathDb": round(float(loud[breath]), 1)})
     return out
 

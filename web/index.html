@@ -16,11 +16,11 @@
     <main id="app">
       <section id="screen">
         <canvas id="stage"></canvas>
-        <button id="start" type="button"><span class="start-icon" aria-hidden="true"></span><span data-text="start"></span></button>
+        <button id="start" type="button"><span class="start-icon" aria-hidden="true"></span><span data-text="start">🎤 開始唱歌</span></button>
         <p id="status" role="status" hidden></p>
         <div id="bar">
           <button id="play" type="button" class="round" data-state="paused"></button>
-          <button id="quick-vocals" type="button" class="chip" aria-pressed="true"><span data-text="vocals"></span><b></b></button>
+          <button id="quick-vocals" type="button" class="chip" aria-pressed="true"><span data-text="vocals">🎤 人聲</span><b></b></button>
           <span id="now" class="time">0:00</span>
           <input id="seek" type="range" min="0" max="1000" step="1" value="0" />
           <span id="end" class="time">0:00</span>
@@ -29,54 +29,54 @@
       </section>
       <section id="controls">
         <div class="panel" id="mixer">
-          <h2 data-text="mixer"></h2>
+          <h2 data-text="mixer">🎚️ 音量</h2>
           <div class="fader" data-stem="vocals">
-            <span class="name" data-text="vocals"></span>
+            <span class="name" data-text="vocals">🎤 人聲</span>
             <button type="button" class="switch" role="switch" aria-checked="true"></button>
             <input type="range" min="0" max="100" value="80" />
           </div>
           <div class="fader" data-stem="piano">
-            <span class="name" data-text="piano"></span>
+            <span class="name" data-text="piano">🎹 鋼琴</span>
             <button type="button" class="switch" role="switch" aria-checked="true"></button>
             <input type="range" min="0" max="100" value="80" />
           </div>
           <div class="fader" data-stem="guide">
-            <span class="name" data-text="guide"></span>
+            <span class="name" data-text="guide">🎵 旋律導唱</span>
             <button type="button" class="switch" role="switch" aria-checked="true"></button>
             <input type="range" min="0" max="100" value="40" />
           </div>
         </div>
         <div class="panel" id="choices">
           <fieldset id="key">
-            <legend data-text="key"></legend>
+            <legend data-text="key">🎼 音調</legend>
             <div class="options">
-              <label><input type="radio" name="key" value="low" /><span data-text="low"></span></label>
-              <label><input type="radio" name="key" value="original" checked /><span data-text="original"></span></label>
-              <label><input type="radio" name="key" value="high" /><span data-text="high"></span></label>
+              <label><input type="radio" name="key" value="low" /><span class="face" data-text="low">低一點</span></label>
+              <label><input type="radio" name="key" value="original" checked /><span class="face" data-text="original">原調</span></label>
+              <label><input type="radio" name="key" value="high" /><span class="face" data-text="high">高一點</span></label>
             </div>
           </fieldset>
           <fieldset id="speed">
-            <legend data-text="speed"></legend>
+            <legend data-text="speed">🐢 速度</legend>
             <div class="options">
-              <label><input type="radio" name="speed" value="normal" checked /><span data-text="normal"></span></label>
-              <label><input type="radio" name="speed" value="slow" /><span data-text="slow"></span></label>
+              <label><input type="radio" name="speed" value="normal" checked /><span class="face" data-text="normal">正常</span></label>
+              <label><input type="radio" name="speed" value="slow" /><span class="face" data-text="slow">慢一點</span></label>
             </div>
           </fieldset>
         </div>
         <div class="panel" id="downloads">
-          <h2 data-text="downloads"></h2>
+          <h2 data-text="downloads">⬇️ 下載</h2>
           <div class="files"></div>
         </div>
         <footer>
           <button id="language" type="button" class="chip"></button>
           <details>
-            <summary data-text="credits"></summary>
+            <summary data-text="credits">ℹ️ 製作資訊</summary>
             <p id="song-credit"></p>
-            <p data-text="songOwner"></p>
-            <p data-text="voice"></p>
-            <p data-text="pianoCredit"></p>
-            <p data-text="pictures"></p>
-            <p data-text="fonts"></p>
+            <p data-text="songOwner">歌曲版權屬於原作者及其權利人。</p>
+            <p data-text="voice">人聲：千亞紀 CHiAKi（DiffSinger），由電腦 AI 合成，不是真人演唱。</p>
+            <p data-text="pianoCredit">鋼琴取樣：Salamander Grand Piano，Alexander Holm，CC BY 3.0。</p>
+            <p data-text="pictures">背景圖片由 AI 產生。</p>
+            <p data-text="fonts">字型：Noto Sans TC、Noto Sans、粉圓（SIL OFL 1.1）。</p>
           </details>
         </footer>
       </section>

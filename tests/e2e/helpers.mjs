@@ -31,7 +31,7 @@ export function wav(samples) {
   bytes.writeUInt16LE(16, 34);
   bytes.write("data", 36);
   bytes.writeUInt32LE(samples.length * 2, 40);
-  samples.forEach((sample, index) => bytes.writeInt16LE(Math.round(sample * 32767), 44 + index * 2));
+  for (const [index, sample] of samples.entries()) bytes.writeInt16LE(Math.round(sample * 32767), 44 + index * 2);
   return bytes;
 }
 

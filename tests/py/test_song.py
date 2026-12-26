@@ -128,6 +128,16 @@ def test_the_end_of_one_line_is_not_the_start_of_the_next(moon):
     assert all(abs(late) < 0.03 for late in entries(moon, hum(moon, [0, 1, 2])))
 
 
+def test_a_fading_tone_under_a_soft_consonant_is_not_the_next_line(moon):
+    audio = hum(moon, [0, 1])
+    clock = moon.clock("normal")
+    ends, starts = (round(clock(beat) * RATE) for beat in (moon.lines[0]["release"], moon.lines[1]["syllables"][0]["notes"][0].beat))
+    fading = np.arange(ends, ends + 800)
+    audio[fading] = 0.3 * np.sin(2 * np.pi * 220 * fading / RATE) * np.linspace(1, 0, 800)
+    audio[ends + 800 : starts] = np.random.default_rng(1).normal(0, 0.05, starts - ends - 800)
+    assert abs(entries(moon, audio)[1]) < 0.03
+
+
 def test_loudness_does_not_drift_over_a_long_song():
     rate, at = 44100, 141.0
     audio = np.zeros(rate * 150, "float32")

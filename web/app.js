@@ -199,7 +199,7 @@ async function main() {
   const write = () => {
     document.documentElement.lang = state.language === "zh" ? "zh-Hant-TW" : "en";
     document.title = `${song.title[state.language]}｜${words().page}`;
-    document.querySelectorAll("[data-text]").forEach((element) => (element.textContent = words()[element.dataset.text]));
+    for (const element of document.querySelectorAll("[data-text]")) element.textContent = words()[element.dataset.text];
     $("#language").textContent = words().other;
     $("#language").setAttribute("aria-label", words().otherLabel);
     $("#seek").setAttribute("aria-label", words().seek);
@@ -280,8 +280,8 @@ async function main() {
     refresh();
     showBar();
   });
-  document.querySelectorAll('input[name="key"]').forEach((input) => input.addEventListener("change", () => change("key", input.value)));
-  document.querySelectorAll('input[name="speed"]').forEach((input) => input.addEventListener("change", () => change("speed", input.value)));
+  for (const input of document.querySelectorAll('input[name="key"]')) input.addEventListener("change", () => change("key", input.value));
+  for (const input of document.querySelectorAll('input[name="speed"]')) input.addEventListener("change", () => change("speed", input.value));
   $("#start").addEventListener("click", begin);
   $("#play").addEventListener("click", toggle);
   $("#full").addEventListener("click", toggleFull);
@@ -295,7 +295,7 @@ async function main() {
     if (document.documentElement.classList.contains("quiet") || !player.playing) showBar();
     else hideBar();
   });
-  ["pointermove", "focusin"].forEach((name) => $("#screen").addEventListener(name, (event) => event.pointerType !== "touch" && showBar()));
+  for (const name of ["pointermove", "focusin"]) $("#screen").addEventListener(name, (event) => event.pointerType !== "touch" && showBar());
   document.addEventListener("keydown", (event) => {
     if (event.target.matches("input, summary, a") || event.ctrlKey || event.metaKey || event.altKey) return;
     if (event.key === " " && !event.target.matches("button")) {
