@@ -83,18 +83,16 @@ jobs:
       - name: Sing, and sing again when a take is not good enough
         env: { SONG: "${{ matrix.song }}", VARIANT: "${{ matrix.variant }}" }
         run: |
-          mkdir -p evidence
+          heard="build/tracks/$SONG/$VARIANT.singing.txt"
+          mkdir -p "build/tracks/$SONG"
           for take in 1 2 3; do
             python -m karaoke.tracks --song "$SONG" --variant "$VARIANT" --home openutau --voice build/voice --out "build/tracks/$SONG" --seed "$take"
-            if [ ! -f "build/voice/$VARIANT.dry.wav" ]; then echo "$SONG has no singer" | tee evidence/singing-in-tune.txt; exit 0; fi
-            if python -m karaoke.measure "build/voice/$VARIANT.dry.wav" --song "$SONG" --variant "$VARIANT" --hear --gate --out "build/tracks/$SONG/$VARIANT.singing.json" | tee evidence/singing-in-tune.txt; then exit 0; fi
+            if [ ! -f "build/voice/$VARIANT.dry.wav" ]; then echo "$SONG has no singer" | tee "$heard"; exit 0; fi
+            if python -m karaoke.measure "build/voice/$VARIANT.dry.wav" --song "$SONG" --variant "$VARIANT" --hear --gate --out "build/tracks/$SONG/$VARIANT.singing.json" | tee "$heard"; then exit 0; fi
             echo "dewidebug take $take of $VARIANT was not good enough"
             rm -f "build/voice/$VARIANT".*
           done
           exit 1
-      - name: Keep the measurements as evidence for the pull request
-        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
-        uses: dewijones92/semel-scriptum-ubique-valet/evidence@main
       - uses: actions/upload-artifact@v7
         if: always()
         with: { name: "tracks-${{ matrix.song }}-${{ matrix.variant }}", path: build/tracks, retention-days: 3 }
@@ -112,6 +110,10 @@ jobs:
         with: { pattern: tracks-*, path: build/tracks, merge-multiple: true }
       - uses: actions/cache@v6
         with: { path: build/fonts/*.ttf, key: "fonts-${{ hashFiles('karaoke/site.py') }}" }
+      - run: mkdir -p evidence && tail -n +1 build/tracks/*/*.singing.txt > evidence/singing-in-tune.txt
+      - name: Keep the measurements of every version as evidence for the pull request
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        uses: dewijones92/semel-scriptum-ubique-valet/evidence@main
       - run: |
           for folder in build/tracks/*; do
             song=$(basename "$folder")
