@@ -42,7 +42,7 @@ const loadImage = (address) =>
 async function main() {
   const list = await (await fetchOk("songs/index.json")).json();
   const wanted = new URLSearchParams(location.search).get("song");
-  const id = list.songs.includes(wanted) ? wanted : list.songs[0];
+  const id = (list.songs.find((each) => each.id === wanted) ?? list.songs[0]).id;
   const base = `songs/${id}`;
   const song = await (await fetchOk(`${base}/song.json`)).json();
 
@@ -130,22 +130,32 @@ async function main() {
   };
 
   let wakeLock = null;
+  let askingForLock = false;
   const keepAwake = async () => {
-    if (!("wakeLock" in navigator)) return;
+    if (!("wakeLock" in navigator) || askingForLock) return;
     if (player.playing && !wakeLock && document.visibilityState === "visible") {
+      askingForLock = true;
       try {
-        wakeLock = await navigator.wakeLock.request("screen");
-        wakeLock.addEventListener("release", () => (wakeLock = null));
+        const lock = await navigator.wakeLock.request("screen");
+        lock.addEventListener("release", () => {
+          if (wakeLock === lock) wakeLock = null;
+        });
+        wakeLock = lock;
       } catch (error) {
         log("screen may sleep", error.message);
       }
-    } else if (!player.playing && wakeLock) {
-      await wakeLock.release();
+      askingForLock = false;
+    }
+    if (!player.playing && wakeLock) {
+      const lock = wakeLock;
+      wakeLock = null;
+      await lock.release();
     }
   };
 
   let hideTimer;
   let shownAt = 0;
+  let wasPlaying = false;
   const showBar = () => {
     if (document.documentElement.classList.contains("quiet")) shownAt = performance.now();
     document.documentElement.classList.remove("quiet");
@@ -211,7 +221,15 @@ async function main() {
       row.querySelector(".switch").setAttribute("aria-label", words()[stem]);
       row.querySelector("input").setAttribute("aria-label", `${words()[stem]} ${words().mixer}`);
     });
-    const files = $(".files");
+    $("#songs").hidden = list.songs.length < 2;
+    $("#songs .files").replaceChildren(
+      ...list.songs.map((each) => {
+        const link = Object.assign(document.createElement("a"), { href: `?song=${encodeURIComponent(each.id)}`, textContent: each.title[state.language] });
+        if (each.id === id) link.setAttribute("aria-current", "page");
+        return link;
+      }),
+    );
+    const files = $("#downloads .files");
     files.replaceChildren(
       ...song.downloads.map((file) => {
         const link = Object.assign(document.createElement("a"), { href: `${base}/download/${file.file}`, download: file.saveAs });
@@ -245,7 +263,10 @@ async function main() {
     quick.setAttribute("aria-pressed", String(!player.muted.vocals));
     quick.querySelector("b").textContent = player.muted.vocals ? words().off : words().on;
     if (playing) $("#start").hidden = true;
-    if (!playing) document.documentElement.classList.remove("quiet");
+    if (playing !== wasPlaying) {
+      wasPlaying = playing;
+      showBar();
+    }
     keepAwake();
   }
 
@@ -312,7 +333,10 @@ async function main() {
   document.addEventListener("visibilitychange", keepAwake);
   document.addEventListener("fullscreenchange", fullChanged);
   document.addEventListener("webkitfullscreenchange", fullChanged);
-  short.addEventListener("change", layout);
+  short.addEventListener("change", () => {
+    layout();
+    showBar();
+  });
   new ResizeObserver(layout).observe(canvas);
 
   const frame = () => {

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { paddingOf, sameBeat } from "../../web/player.js";
+import { Player, paddingOf, sameBeat } from "../../web/player.js";
 import { arrangeLines, dotsAt, linesOnScreen, pictureAt, sweepAt } from "../../web/stage.js";
 import { STRINGS } from "../../web/strings.js";
 
@@ -56,6 +56,24 @@ test("the same beat at another speed", () => {
 test("an encoder's leading silence is skipped only when the decoder left it in", () => {
   assert.equal(paddingOf(217.57, 217.57), 0);
   assert.ok(Math.abs(paddingOf(217.62, 217.57) - 0.02506) < 0.001);
+});
+
+test("a load that was replaced adds nothing to the progress of the next one", async () => {
+  const decoding = [];
+  const player = new Player({ fetchStem: async () => new ArrayBuffer(8) });
+  player.context = { decodeAudioData: () => new Promise((done) => decoding.push(done)) };
+  const settle = () => new Promise((done) => setImmediate(done));
+  const first = player.load("normal-3", 10);
+  await settle();
+  const second = player.load("normal+3", 10);
+  await settle();
+  assert.equal(decoding.length, 6);
+  decoding.slice(0, 3).forEach((done) => done({ duration: 10 }));
+  assert.equal(await first, false);
+  assert.equal(player.progress, 0);
+  decoding.slice(3).forEach((done) => done({ duration: 10 }));
+  assert.equal(await second, true);
+  assert.ok(Math.abs(player.progress - 1) < 1e-9);
 });
 
 test("both languages have every label", () => {

@@ -93,6 +93,7 @@ class Song:
                 self.extras += parse_bar(extra["notes"], (first + extra["bar"]) * self.beats_per_bar, section["id"], self.beats_per_bar)
         self.end_beat = len(self.bars) * self.beats_per_bar
         self.lines = self.align()
+        self.keep_tempo_while_sung()
 
     def align(self):
         sung = [note for note in self.notes if note.sung]
@@ -116,6 +117,12 @@ class Song:
             next_beat = lines[index + 1]["syllables"][0]["notes"][0].beat if index + 1 < len(lines) else self.end_beat
             line["release"] = min(last.beat + last.length, next_beat - BREATH_BEATS)
         return lines
+
+    def keep_tempo_while_sung(self):
+        last = self.lines[-1]["release"]
+        for part in self.data["tempo"]["ease"]:
+            if part["from"] < last - 1e-9:
+                raise ValueError(f"the tempo eases from beat {part['from']}, but the singer keeps one tempo and sings until beat {last}")
 
     def clock(self, speed):
         tempo = self.data["tempo"]

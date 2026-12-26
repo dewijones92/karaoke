@@ -66,10 +66,11 @@ input[type="range"]::-moz-range-thumb { width: 30px; height: 30px; border: 0; bo
 .options input:checked + .face { background: var(--moon); border-color: #fff0c6; color: #1a1230; }
 .options input:focus-visible + .face { outline: 3px solid var(--moon); outline-offset: 3px; }
 
-#downloads { grid-column: 1 / -1; }
+#songs, #downloads { grid-column: 1 / -1; }
 .files { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
 .files a { display: grid; gap: 2px; align-content: center; min-height: 72px; padding: 10px 14px; border-radius: 14px; border: 2px solid var(--line); background: #1a2149; color: var(--text); text-decoration: none; }
 .files small { color: var(--quiet); }
+.files a[aria-current] { background: var(--moon); border-color: #fff0c6; color: #1a1230; }
 .chip { min-height: 48px; padding: 6px 18px; border-radius: 999px; border: 2px solid var(--line); background: #1a2149; white-space: nowrap; }
 .chip b { font-weight: 400; margin-left: 0.4em; color: var(--moon); }
 footer { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: flex-start; gap: 16px; color: var(--quiet); font-size: 18px; }

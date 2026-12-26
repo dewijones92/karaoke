@@ -97,11 +97,30 @@ test("every speed and key has three tracks of the promised length", async ({ pag
 test("the words follow the sound that is being heard", async ({ page }) => {
   await open(page);
   await startPlaying(page);
-  const gap = await page.evaluate(async () => {
-    const { player } = window.karaoke;
-    player.seek(30);
-    await new Promise((done) => setTimeout(done, 3000));
-    return player.context.currentTime - player.startedAt + 30 - (player.context.outputLatency || 0) - player.position;
+  const { heard, promised } = await page.evaluate(async () => {
+    const { player, song } = window.karaoke;
+    const promised = song.speeds.normal.lines[0].start;
+    player.setLevel("vocals", { muted: true });
+    player.setLevel("piano", { muted: true });
+    const ear = player.context.createAnalyser();
+    ear.fftSize = 32768;
+    player.master.connect(ear);
+    player.seek(promised - 2);
+    await new Promise((done) => setTimeout(done, 1000));
+    const samples = new Float32Array(ear.fftSize);
+    const until = performance.now() + 6000;
+    while (performance.now() < until) {
+      await new Promise((done) => setTimeout(done, 20));
+      ear.getFloatTimeDomainData(samples);
+      const now = player.position + (player.context.outputLatency || 0);
+      const loudest = samples.reduce((most, value) => Math.max(most, Math.abs(value)), 0);
+      if (loudest < 0.02) continue;
+      const first = samples.findIndex((value) => Math.abs(value) > loudest / 10);
+      return { heard: now - (samples.length - first) / player.context.sampleRate, promised };
+    }
+    return { heard: null, promised };
   });
-  expect(Math.abs(gap)).toBeLessThan(0.02);
+  console.info("dewidebug first guide note heard at", heard, "written at", promised);
+  expect(heard).not.toBeNull();
+  expect(Math.abs(heard - promised)).toBeLessThan(0.08);
 });

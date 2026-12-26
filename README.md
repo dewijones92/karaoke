@@ -22,8 +22,9 @@ A song is a folder. The code and the workflow find it by themselves.
 
 | In `song.json` | What it means |
 |---|---|
+| `added` | The day it was added, `2026-12-26`. The page opens with the oldest song. |
 | `tonic` | Where "1" is, in semitones above C. |
-| `tempo.speeds` | Beats per minute for each speed. `ease` slows the ending down. |
+| `tempo.speeds` | Beats per minute for each speed. `ease` slows the ending down, after the last sung note: the singer keeps one tempo. |
 | `keys` | Semitones up or down for each key button. |
 | `sections[].bars` | The tune in number notation, one string per bar, `note:beats`. `5,` is an octave down, `1'` an octave up, `b6` flat, `r` a rest. |
 | `*3:1` | A note for the piano only, nobody sings it. |
@@ -35,7 +36,10 @@ A song is a folder. The code and the workflow find it by themselves.
 | `lines[].text`, `pinyin` | The words, a space between characters. A `~` after a character gives it one more note. |
 | `pictures`, `lines[].picture` | The pictures, the point each one keeps in view, and which one a line shows. |
 
-The build stops with a clear message when a bar has the wrong length, or when notes and words do not match up.
+The build stops with a clear message when a bar has the wrong length, when notes and words do not match up, or when the
+tempo eases while somebody still sings.
+
+With two songs or more the page shows a list to choose from. `?song=<id>` after the address opens one directly.
 
 ## How it is built
 

@@ -2,11 +2,11 @@ import { expect } from "@playwright/test";
 
 export const RATE = 44100;
 
-export async function open(page) {
+export async function open(page, address = "./?song=moon") {
   const troubles = [];
   page.on("pageerror", (error) => troubles.push(error.message));
   page.on("console", (message) => message.type() === "error" && troubles.push(message.text()));
-  await page.goto("./");
+  await page.goto(address);
   await expect(page.locator("html")).toHaveAttribute("data-ready", "yes");
   await expect(page.locator("html")).toHaveAttribute("data-pictures", "loaded");
   return troubles;

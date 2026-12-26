@@ -200,6 +200,94 @@ test("full screen hides the controls while the song plays, and a tap brings them
   await expect(page.locator("html")).not.toHaveClass(/immersive/);
 });
 
+test("the full-screen controls also hide when the song starts and when the phone is turned", async ({ page }) => {
+  const html = page.locator("html");
+  await page.setViewportSize(SIZES["phone-landscape"]);
+  await open(page);
+  await startPlaying(page);
+  await expect(html).toHaveClass(/quiet/, { timeout: 10_000 });
+  await page.keyboard.press("Space");
+  await expect(html).not.toHaveClass(/quiet/);
+  await page.keyboard.press("Space");
+  await expect(html).toHaveClass(/quiet/, { timeout: 10_000 });
+  await page.setViewportSize(SIZES["phone-portrait"]);
+  await expect(html).not.toHaveClass(/immersive/);
+  await expect(html).not.toHaveClass(/quiet/);
+  await page.setViewportSize(SIZES["phone-landscape"]);
+  await expect(html).toHaveClass(/immersive/);
+  await expect(html).toHaveClass(/quiet/, { timeout: 10_000 });
+});
+
+test("the screen is kept on only while the song plays", async ({ page }) => {
+  await page.addInitScript(() => {
+    window.locks = { asked: 0, held: 0 };
+    const request = async () => {
+      window.locks.asked += 1;
+      await new Promise((done) => setTimeout(done, 100));
+      window.locks.held += 1;
+      const lock = new EventTarget();
+      lock.release = async () => {
+        window.locks.held -= 1;
+        lock.dispatchEvent(new Event("release"));
+      };
+      return lock;
+    };
+    Object.defineProperty(navigator, "wakeLock", { value: { request } });
+  });
+  const held = () => page.evaluate(() => window.locks.held);
+  await open(page);
+  await startPlaying(page);
+  await page.waitForTimeout(500);
+  expect(await held()).toBe(1);
+  await page.locator("#play").click();
+  await page.waitForTimeout(300);
+  expect(await held()).toBe(0);
+  await page.evaluate(async () => {
+    const { player } = window.karaoke;
+    await player.play();
+    player.pause();
+  });
+  await page.waitForTimeout(500);
+  expect(await page.evaluate(() => window.locks.asked)).toBeGreaterThanOrEqual(2);
+  expect(await held()).toBe(0);
+});
+
+test("with two songs the page offers a choice", async ({ page }) => {
+  await page.route("**/songs/index.json", (route) =>
+    route.fulfill({ json: { songs: [{ id: "moon", title: { zh: "月亮代表我的心", en: "The Moon Represents My Heart" } }, { id: "second", title: { zh: "月亮代表我的心", en: "Second" } }] } }),
+  );
+  await page.route("**/songs/second/**", (route) => route.continue({ url: route.request().url().replace("/second/", "/moon/") }));
+  await page.setViewportSize(SIZES["phone-portrait"]);
+  await open(page, "./");
+  const links = page.locator("#songs a");
+  await expect(links).toHaveCount(2);
+  await expect(links.nth(0)).toHaveAttribute("aria-current", "page");
+  expect(await page.evaluate(faultsOnScreen)).toEqual([]);
+  await links.nth(1).scrollIntoViewIfNeeded();
+  await page.screenshot({ path: "test-results/shots/two-songs.png" });
+  await links.nth(1).click();
+  await expect(page).toHaveURL(/\?song=second$/);
+  await expect(page.locator("html")).toHaveAttribute("data-ready", "yes");
+  await expect(links.nth(1)).toHaveAttribute("aria-current", "page");
+  await startPlaying(page);
+});
+
+test("every song opens, plays and fits", async ({ page }) => {
+  await open(page, "./");
+  const { songs } = await page.evaluate(async () => (await fetch("songs/index.json")).json());
+  await expect(page.locator("#songs")).toBeVisible({ visible: songs.length > 1 });
+  test.setTimeout(60_000 * (1 + songs.length));
+  for (const { id } of songs) {
+    for (const size of ["phone-portrait", "laptop"]) {
+      await page.setViewportSize(SIZES[size]);
+      await open(page, `./?song=${id}`);
+      expect(await page.evaluate(() => window.karaoke.song.id)).toBe(id);
+      expect(await page.evaluate(faultsOnScreen), `${id} on a ${size}`).toEqual([]);
+    }
+    await startPlaying(page);
+  }
+});
+
 test("a failed track says so, and play tries again", async ({ page }) => {
   await open(page);
   await page.route(/piano\.mp3$/, (route) => route.abort());
@@ -214,7 +302,7 @@ test("a failed track says so, and play tries again", async ({ page }) => {
 test("every download is there and plays", async ({ page }) => {
   await open(page);
   const seconds = await page.evaluate(() => window.karaoke.song.speeds.normal.seconds);
-  const links = await page.locator(".files a").evaluateAll((all) => all.map((a) => ({ address: a.href, saveAs: a.download })));
+  const links = await page.locator("#downloads a").evaluateAll((all) => all.map((a) => ({ address: a.href, saveAs: a.download })));
   expect(links.map((link) => link.saveAs)).toEqual(["月亮代表我的心-有人聲.mp4", "月亮代表我的心-伴唱.mp4", "月亮代表我的心-有人聲.mp3", "月亮代表我的心-伴唱.mp3"]);
   for (const { address } of links) {
     const played = await page.evaluate(async (source) => {

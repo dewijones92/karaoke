@@ -71,8 +71,9 @@ export class Player {
           const bytes = await this.fetchStem(variant, stem);
           if (mine !== this.token) return;
           buffers[stem] = await this.context.decodeAudioData(bytes);
+          if (mine !== this.token) return;
           this.progress += 1 / STEMS.length;
-          if (mine === this.token) this.onChange();
+          this.onChange();
         }),
       );
       if (mine !== this.token) return false;

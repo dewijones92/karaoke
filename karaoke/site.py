@@ -24,8 +24,10 @@ FILES = [
 ]
 
 
-def songs():
-    return sorted(p.parent.name for p in (ROOT / "songs").glob("*/song.json"))
+def songs(root=ROOT / "songs"):
+    """Oldest first, so a new song never takes the place of the one the page opens with."""
+    added = {p.parent.name: json.loads(p.read_text("utf8"))["added"] for p in Path(root).glob("*/song.json")}
+    return sorted(added, key=lambda name: (added[name], name))
 
 
 def letters():
@@ -76,7 +78,7 @@ def assemble(out, source):
         shutil.copy(item, out / item.name) if item.is_file() else None
     fonts(Path(source), out / "fonts", Path(source) / "plain")
     (out / "songs").mkdir(exist_ok=True)
-    (out / "songs" / "index.json").write_text(json.dumps({"songs": songs()}), "utf8")
+    (out / "songs" / "index.json").write_text(json.dumps({"songs": [{"id": name, "title": load(name).data["title"]} for name in songs()]}, ensure_ascii=False), "utf8")
     (out / "robots.txt").write_text("User-agent: *\nDisallow: /\n", "utf8")
     (out / ".nojekyll").write_text("", "utf8")
     for name in songs():

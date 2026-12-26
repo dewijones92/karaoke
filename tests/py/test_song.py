@@ -1,3 +1,4 @@
+import json
 import math
 
 import numpy as np
@@ -161,6 +162,21 @@ def test_comparing_what_was_heard():
 def test_song_from_folder_only(tmp_path, moon):
     (tmp_path / "song.json").write_text((moon.folder / "song.json").read_text("utf8"), "utf8")
     assert Song(tmp_path).timing() == moon.timing()
+
+
+def test_the_tempo_may_ease_only_after_the_last_word(tmp_path, moon):
+    data = json.loads((moon.folder / "song.json").read_text("utf8"))
+    data["tempo"]["ease"][0]["from"] = moon.lines[-1]["release"] - 1
+    (tmp_path / "song.json").write_text(json.dumps(data), "utf8")
+    with pytest.raises(ValueError, match="the singer keeps one tempo"):
+        Song(tmp_path)
+
+
+def test_a_new_song_does_not_take_the_first_place(tmp_path):
+    for name, added in (("moon", "2026-12-26"), ("apple", "2027-01-03"), ("zebra", "2026-12-26")):
+        (tmp_path / name).mkdir()
+        (tmp_path / name / "song.json").write_text(json.dumps({"added": added}), "utf8")
+    assert songs(tmp_path) == ["moon", "zebra", "apple"]
 
 
 def test_the_build_finds_every_song_speed_and_key(moon):

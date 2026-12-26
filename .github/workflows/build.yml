@@ -133,7 +133,7 @@ jobs:
         id: film
         with:
           path: film
-          key: "film-${{ matrix.song }}-${{ matrix.part }}-${{ hashFiles(format('songs/{0}/**', matrix.song), 'web/stage.js', 'web/strings.js', 'video/render.mjs', 'karaoke/score.py', 'karaoke/site.py', 'package-lock.json') }}"
+          key: "film-${{ matrix.song }}-${{ matrix.part }}-of-${{ matrix.of }}-${{ hashFiles(format('songs/{0}/**', matrix.song), 'web/stage.js', 'web/strings.js', 'video/render.mjs', 'karaoke/score.py', 'karaoke/site.py', 'package-lock.json') }}"
       - if: steps.film.outputs.cache-hit != 'true'
         run: |
           sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends ffmpeg
