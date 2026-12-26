@@ -17,20 +17,12 @@ env:
   OPENUTAU_SHA256: cd8a89a7447ec4097170bf980ca96b4adccf3215c8e1e1298888cbd9f1cde3c8
 jobs:
   attempt:
-    name: "attempt ${{ matrix.what }}"
+    name: "closeness"
     runs-on: ubuntu-24.04
     timeout-minutes: 40
-    strategy:
-      fail-fast: false
-      matrix:
-        what: ["moon 0 shuffled", "reasons 0 tension0", "reasons 0 tension40", "reasons 0 crisp", "reasons 0 fine", "reasons 0 up", "westsea 0 tension0"]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with: { python-version: "3.12", cache: pip, cache-dependency-path: requirements*.txt }
-      - run: pip install -r requirements-measure.txt
-      - uses: actions/cache@v6
-        with: { path: openutau, key: "openutau-${{ env.OPENUTAU_VERSION }}" }
-      - uses: actions/cache@v6
-        with: { path: ~/.cache/karaoke-listeners, key: listeners-firered2-sensevoice }
-      - run: python attempt.py ${{ matrix.what }}
+      - run: pip install pypinyin==0.55.0
+      - run: python closeness.py
