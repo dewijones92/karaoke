@@ -4,6 +4,7 @@
   "listenersKnowIt": false,
   "title": { "zh": "西海情歌", "en": "Song of the Western Sea" },
   "credit": { "zh": "靈妙天尊・濟公活佛 慈訓　曲 刀郎", "en": "Teachings of Lingmiao Tianzun and Jigong Huofo, music Dao Lang" },
+  "credits": {"words": {"zh": "靈妙天尊・濟公活佛 慈訓", "en": "Teachings of Lingmiao Tianzun and Jigong Huofo"}, "music": {"zh": "刀郎", "en": "Dao Lang"}},
   "tonic": 2,
   "beatsPerBar": 4,
   "tempo": {

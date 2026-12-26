@@ -1,0 +1,34 @@
+{
+  "id": "sample",
+  "added": "2026-12-26",
+  "title": { "zh": "範例歌", "en": "Sample Song" },
+  "credit": { "zh": "測試用的音階，歌詞沒有意思", "en": "A scale for tests, with words that mean nothing" },
+  "credits": { "words": { "zh": "無", "en": "Nobody" }, "music": { "zh": "音階", "en": "A scale" } },
+  "tonic": 0,
+  "beatsPerBar": 4,
+  "tempo": { "speeds": { "normal": 100, "slow": 80 }, "ease": [{ "from": 58, "to": 60, "factor": 0.8 }], "leadSeconds": 1.0, "tailSeconds": 3.0 },
+  "keys": { "low": -3, "original": 0, "high": 3 },
+  "sections": [
+    { "id": "intro", "energy": 52, "texture": "solo", "bars": ["*1:2 *3:2", "*5:4"], "chords": ["C", "G"] },
+    {
+      "id": "up",
+      "countIn": true,
+      "energy": 58,
+      "texture": "sparse",
+      "bars": ["1:1 2:1 3:1 4:1", "5:3 r:1", "6:1 r:.5 7:.5 1':2", "-:2 r:2", "5:1 4:1 3:1 2:1", "1:3 r:1"],
+      "chords": ["C", "G", "Am F", "C", "G", "C"]
+    },
+    { "id": "rest", "energy": 56, "texture": "solo", "bars": ["*5:2 *3:2", "*4:2 *2:2", "*1:4"], "chords": ["C", "Dm7 G", "C"] },
+    { "id": "down", "energy": 64, "texture": "full", "bars": ["1':1 7:1 6:1 5:1", "4:3 r:1", "3:1 2:1 1:2"], "chords": ["C", "F", "G C"] },
+    { "id": "end", "energy": 50, "texture": "solo", "bars": ["*1:4"], "chords": ["C"] }
+  ],
+  "lines": [
+    { "picture": "sky", "text": "ba- lo mi- ra tei" },
+    { "picture": "sky", "text": "so- | lu na" },
+    { "picture": "sea", "text": "da ri~ mo fen" },
+    { "picture": "sea", "text": "lum pa- ti ko ves" },
+    { "picture": "sky", "text": "o- mi na" }
+  ],
+  "instrumentalPictures": [{ "bar": 0, "picture": "sky" }],
+  "pictures": { "sky": { "focus": [0.5, 0.4] }, "sea": { "focus": [0.5, 0.5] } }
+}

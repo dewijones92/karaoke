@@ -20,5 +20,10 @@ export default defineConfig({
     { name: "small-iphone", ...phone("iPhone SE") },
     { name: "tablet", ...phone("iPad (gen 7)") },
   ],
-  webServer: live ? undefined : { command: "node tests/e2e/serve.mjs dist 4173", url: "http://localhost:4173/karaoke/", reuseExistingServer: true },
+  webServer: live
+    ? undefined
+    : [
+        { command: "node tests/e2e/serve.mjs dist 4173", url: "http://localhost:4173/karaoke/", reuseExistingServer: true },
+        { command: "node tests/e2e/serve.mjs sample 4174", url: "http://localhost:4174/karaoke/", reuseExistingServer: true },
+      ],
 });

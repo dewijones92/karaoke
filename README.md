@@ -39,7 +39,8 @@ A song is a folder. The code and the workflow find it by themselves.
 | `sections[].texture`, `energy` | How busy (`sparse`, `flow`, `full`, `solo`) and how loud the piano is. |
 | `sections[].id` | A name. In a section called `interlude` the piano doubles the tune an octave lower. |
 | `sections[].countIn` | Dots before the singer comes in, also when the first words come up to a bar early. |
-| `lines[].text`, `pinyin` | The words, a space between characters. A `~` after a character gives it one more note. A `\|` between two characters is a pause: it leaves a gap on the screen and takes no note and no pinyin. |
+| `credits` | Who wrote the `words` and the `music`, apart, for other apps. `credit` is the same as one line to show. |
+| `lines[].text`, `pinyin` | The words, a space between characters. A `~` after a character gives it one more note. A `\|` between two characters is a pause: it leaves a gap on the screen and takes no note and no pinyin. A song in words instead of characters has no `pinyin`, and `-` joins the syllables of a word: `twin- kle lit- tle star`. The singer needs pinyin, so such a song has no `voice`. |
 | `pictures`, `lines[].picture` | The pictures, the point each one keeps in view, and which one a line shows. |
 
 The build stops with a clear message when a bar has the wrong length, when notes and words do not match up, or when the
@@ -62,7 +63,14 @@ songs/<id>/song.json ── karaoke/score.py ──► one timing table ──�
 | Pieces | `karaoke/tracks.py` cuts every track into 20-second files that overlap by a quarter of a second. `web/player.js` puts them on one clock, so a phone starts after the first one and holds at most four |
 | Without internet | `web/sw.js` keeps the page, `web/offline.js` keeps a whole song when somebody taps the button |
 | Lasting names | `karaoke/seal.py`, the last step: every song's sound and pictures go into a folder named after their content |
+| Data for other apps | `schemas/` describes `songs/index.json` and `song.json`. `karaoke/contract.py` stops the build when a song breaks a promise in them |
 | Video | `video/render.mjs` draws with the page's own `web/stage.js`, so the film and the page cannot drift apart |
+
+### Read the songs from another app
+
+Start at `https://dewijones92.github.io/karaoke/songs/index.json`, the only fixed address, and follow the addresses in it. The published
+`schemas/index.schema.json` and `schemas/song.schema.json` say what every field means. To test a reader, `sample/index.json` lists one made-up
+song with spaces, no pinyin and no singer, and `sample/sample/expected.json` says what should be on screen at every quarter of a second.
 
 Everything runs in GitHub Actions (`.github/workflows/build.yml`). A merge to `main` publishes the page.
 

@@ -5,10 +5,9 @@ const FADE_BEFORE = 1.1;
 const FADE_AFTER = 0.3;
 const CARD = { from: 0.4, to: 7.6 };
 const LINE_LEAD = 3.4;
-const LINE_LINGER = 0.35;
-const GAP = 6;
 const DAYLIGHT = 0.34;
 const PAUSE_IN_LINE = 0.55;
+const WORD_SPACE = 0.3;
 
 const SPACES = { " ": 0.28, "・": 0.8 };
 
@@ -29,34 +28,9 @@ export function sweepAt(line, time) {
 }
 
 export function linesOnScreen(lines, time) {
-  const shown = [];
-  lines.forEach((line, index) => {
-    const slot = line.slot;
-    const before = lines.slice(0, index).findLast((other) => other.slot === slot && other.group === line.group);
-    const opens = before ? before.end + LINE_LINGER : line.groupStart - LINE_LEAD - (line.dots.length ? 1.2 : 0);
-    const after = lines.slice(index + 1).find((other) => other.slot === slot && other.group === line.group);
-    const closes = after ? line.end + LINE_LINGER : line.groupEnd + 1.4;
-    if (time < opens || time >= closes) return;
-    shown.push({ line, index, opacity: Math.min(ease((time - opens) / 0.3), ease((closes - time) / 0.25)) });
-  });
-  return shown;
-}
-
-export function arrangeLines(lines) {
-  let group = -1;
-  let slot = 0;
-  const arranged = lines.map((line, index) => {
-    if (index === 0 || line.start - lines[index - 1].end > GAP) {
-      group += 1;
-      slot = 0;
-    }
-    const placed = { ...line, group, slot };
-    slot = 1 - slot;
-    return placed;
-  });
-  return arranged.map((line) => {
-    const mates = arranged.filter((other) => other.group === line.group);
-    return { ...line, groupStart: mates[0].start, groupEnd: mates[mates.length - 1].end };
+  return lines.flatMap((line, index) => {
+    if (time < line.appears || time >= line.leaves) return [];
+    return { line, index, opacity: Math.min(ease((time - line.appears) / 0.3), ease((line.leaves - time) / 0.25)) };
   });
 }
 
@@ -67,12 +41,7 @@ export function pictureAt(cues, time) {
   return { index, mix };
 }
 
-export function dotsAt(line, time) {
-  if (!line.dots.length) return 0;
-  const step = line.dots.length > 1 ? line.dots[1] - line.dots[0] : 0.8;
-  if (time < line.dots[0] - step * 1.5 || time >= line.start) return 0;
-  return line.dots.length - line.dots.filter((dot) => time >= dot + step).length;
-}
+export const dotsAt = (line, time) => line.dots.filter((dot) => time >= dot.from && time < dot.until).length;
 
 const hash = (seed) => {
   const x = Math.sin(seed * 127.1 + 11.7) * 43758.5453;
@@ -92,7 +61,7 @@ export class Stage {
 
   setSpeed(speed) {
     this.table = this.timing.speeds[speed];
-    this.lines = arrangeLines(this.table.lines);
+    this.lines = this.table.lines;
     this.cache.clear();
   }
 
@@ -105,9 +74,16 @@ export class Stage {
     if (this.layout?.key === key) return this.layout;
     const tall = width < height * 1.2;
     const unit = 100;
+    const cell = (s) => {
+      if (s.pinyin) {
+        ctx.font = `600 ${unit * 0.37}px ${LATIN}`;
+        return Math.max(unit * 1.07, ctx.measureText(s.pinyin).width + unit * 0.13);
+      }
+      ctx.font = `900 ${unit}px ${SANS}`;
+      return ctx.measureText(s.char).width + (s.space ? unit * WORD_SPACE : 0);
+    };
     const shape = (line) => {
-      ctx.font = `600 ${unit * 0.37}px ${LATIN}`;
-      const cells = line.syllables.map((s) => Math.max(unit * 1.07, ctx.measureText(s.pinyin).width + unit * 0.13));
+      const cells = line.syllables.map(cell);
       let width = 0;
       const starts = line.syllables.map((s, index) => {
         const start = width + (s.gap ? unit * PAUSE_IN_LINE : 0);
@@ -137,8 +113,9 @@ export class Stage {
   place(ctx, width, height, item, lift = 0) {
     const layout = this.measure(ctx, width, height);
     const shape = layout.shapes[item.index];
-    const x = item.line.slot === 0 ? layout.left : layout.right - shape.width;
-    const y = height - lift - layout.bottom - layout.row * (item.line.slot === 0 ? 2 : 1);
+    const upper = item.line.place === "upper";
+    const x = upper ? layout.left : layout.right - shape.width;
+    const y = height - lift - layout.bottom - layout.row * (upper ? 2 : 1);
     return { x, y, width: shape.width, height: layout.row, cells: shape.cells, starts: shape.starts, size: layout.size };
   }
 
@@ -148,7 +125,7 @@ export class Stage {
     const count = line.dots.length;
     const radius = size * (tall ? 0.1 : 0.13);
     const beside = x - size * 0.3 - radius - (count - 1) * radius * 3;
-    const left = line.slot === 1 && !tall && beside > radius * 2;
+    const left = line.place === "lower" && !tall && beside > radius * 2;
     return Array.from({ length: count }, (_, n) =>
       left
         ? { x: x - size * 0.3 - radius - n * radius * 3, y: y + size * 0.98, radius }
@@ -169,24 +146,28 @@ export class Stage {
       ctx.textBaseline = "alphabetic";
       const fill = state === "wait" ? "#ffffff" : "#1726d8";
       const edge = state === "wait" ? "#07070f" : "#ffffff";
-      item.line.syllables.forEach((syllable, index) => {
-        const middle = pad + box.starts[index] + box.cells[index] / 2;
-        const draw = (font, text, y, thick) => {
-          ctx.font = font;
-          if (state === "sung") {
-            ctx.strokeStyle = "rgba(5, 6, 30, 0.75)";
-            ctx.lineWidth = thick * 1.45;
-            ctx.strokeText(text, middle, y);
-          }
-          ctx.strokeStyle = edge;
-          ctx.lineWidth = thick;
-          ctx.strokeText(text, middle, y);
-          ctx.fillStyle = fill;
-          ctx.fillText(text, middle, y);
-        };
-        draw(`600 ${box.size * 0.37}px ${LATIN}`, syllable.pinyin, pad + box.size * 0.36, box.size * 0.075);
-        draw(`900 ${box.size}px ${SANS}`, syllable.char, pad + box.size * 1.36, box.size * 0.125);
+      const texts = item.line.syllables.flatMap((syllable, index) => {
+        const space = syllable.space ? box.size * WORD_SPACE : 0;
+        const middle = pad + box.starts[index] + (box.cells[index] - space) / 2;
+        const word = { font: `900 ${box.size}px ${SANS}`, text: syllable.char, middle, y: pad + box.size * 1.36, thick: box.size * 0.125 };
+        const reading = { font: `600 ${box.size * 0.37}px ${LATIN}`, text: syllable.pinyin, middle, y: pad + box.size * 0.36, thick: box.size * 0.075 };
+        return syllable.pinyin ? [reading, word] : [word];
       });
+      const outline = (colour, share) => {
+        ctx.strokeStyle = colour;
+        for (const { font, text, middle, y, thick } of texts) {
+          ctx.font = font;
+          ctx.lineWidth = thick * share;
+          ctx.strokeText(text, middle, y);
+        }
+      };
+      if (state === "sung") outline("rgba(5, 6, 30, 0.75)", 1.45);
+      outline(edge, 1);
+      ctx.fillStyle = fill;
+      for (const { font, text, middle, y } of texts) {
+        ctx.font = font;
+        ctx.fillText(text, middle, y);
+      }
       return canvas;
     });
     const made = { pad, wait: layers[0], sung: layers[1] };
@@ -407,7 +388,7 @@ export class Stage {
       this.outlined(ctx, this.words.thanks, width / 2, floor - size * 1.65, size * 0.1, "#fff6dc");
       ctx.shadowBlur = 0;
       ctx.font = `400 ${size * 0.27}px ${ROUND}`;
-      const credits = this.timing.stems.includes("vocals") ? [this.words.endVoice, this.words.endPiano] : [this.words.endPiano];
+      const credits = this.timing.credits.some((credit) => credit.role === "voice") ? [this.words.endVoice, this.words.endPiano] : [this.words.endPiano];
       credits.forEach((credit, index) => {
         this.outlined(ctx, credit, width / 2, floor - size * (0.75 - index * 0.42), size * 0.05, "#ffe2a6");
       });

@@ -145,12 +145,12 @@ test("every speed and key has three tracks of the promised length", async ({ pag
     const context = new OfflineAudioContext(1, 1, 44100);
     const rows = [];
     for (const [speed, table] of Object.entries(song.speeds)) {
-      for (const shift of Object.values(song.keys)) {
+      for (const shift of Object.keys(song.keys)) {
         const { seconds, overlap } = song.piece;
         for (let index = 0; index * seconds < table.seconds; index += 1) {
           const row = await Promise.all(
             ["vocals", "piano", "guide"].map(async (stem) => {
-              const answer = await fetch(song.tracks[`${speed}${shift >= 0 ? "+" : ""}${shift}`][stem][index]);
+              const answer = await fetch(song.tracks[`${speed} ${shift}`][stem][index]);
               return (await context.decodeAudioData(await answer.arrayBuffer())).length;
             }),
           );

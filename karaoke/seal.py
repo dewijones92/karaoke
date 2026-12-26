@@ -6,10 +6,14 @@ import subprocess
 import sys
 from pathlib import Path
 
-from karaoke.score import load
+from karaoke.score import FORMAT, load
 from karaoke.site import songs
-from karaoke.tracks import PIECE
+from karaoke.tracks import RATE, spans_of
 
+KINDS = [("film", "mp4", "video/mp4"), ("sound", "mp3", "audio/mpeg")]
+MIXES = [("withSinger", "vocals", "有人聲"), ("withoutSinger", "karaoke", "伴唱")]
+STEMS = [("voice", "vocals", 1), ("piano", "piano", 2), ("guide", "guide", 1)]
+MP3_SILENCE = 1105
 NOT_THE_PAGE = {"sw.js", "version.json", "robots.txt", ".nojekyll"}
 
 
@@ -26,12 +30,36 @@ def shrink(pictures):
         picture.unlink()
 
 
-def tracks(site, base):
-    """Where every piece is: {"normal+0": {"vocals": [first, second, ...]}}, so that no reader has to build a name."""
-    found = {}
-    for piece in sorted((site / base / "audio").glob("*/*.mp3"), key=lambda f: int(f.stem.split(".")[1])):
-        found.setdefault(piece.parent.name, {}).setdefault(piece.stem.split(".")[0], []).append(piece.relative_to(site).as_posix())
-    return found
+def finished(folder, timing):
+    """The films and mixes there are, for somebody who only wants to play one."""
+    out = []
+    for kind, ending, media in KINDS:
+        for content, stem, words in MIXES:
+            file = folder / "download" / f"{timing['id']}-{stem}.{ending}"
+            if file.exists():
+                out.append({
+                    "address": file.relative_to(folder).as_posix(), "bytes": file.stat().st_size, "type": media, "seconds": timing["speeds"]["normal"]["seconds"], "songStartsAt": 0,
+                    "kind": kind, "content": content, "speed": "normal", "key": "original", "saveAs": f"{timing['title']['zh']}-{words}.{ending}",
+                })
+    return out
+
+
+def tracks(folder, mark, timing):
+    """Every part of the sound apart, and where each of its pieces is and what it covers."""
+    out = []
+    for speed, table in timing["speeds"].items():
+        total = round(table["seconds"] * RATE)
+        for key, shift in timing["keys"].items():
+            for content, stem, channels in STEMS:
+                files = sorted((folder / mark / "audio" / f"{speed}{shift:+d}").glob(f"{stem}.*.mp3"), key=lambda f: int(f.stem.split(".")[1]))
+                if files:
+                    spans = zip(files, spans_of(total), strict=True)
+                    pieces = [{"address": f.relative_to(folder).as_posix(), "bytes": f.stat().st_size, "from": start, "samples": end - start} for f, (start, end) in spans]
+                    out.append({
+                        "content": content, "speed": speed, "key": key, "type": "audio/mpeg", "seconds": table["seconds"], "samples": total, "sampleRate": RATE,
+                        "channels": channels, "cutAtStart": MP3_SILENCE, "pieces": pieces,
+                    })
+    return out
 
 
 def seal_song(site, song):
@@ -43,20 +71,21 @@ def seal_song(site, song):
     (folder / mark).mkdir()
     for name in ("audio", "pictures"):
         shutil.move(folder / name, folder / mark / name)
-    base = f"songs/{song.id}/{mark}"
-    timing.update(mark=mark, bytes=size, piece=PIECE, tracks=tracks(site, base))
     for name, picture in timing["pictures"].items():
-        picture["address"] = f"{base}/pictures/{name}.webp"
-    for download in timing["downloads"]:
-        download["address"] = f"songs/{song.id}/download/{download['file']}"
+        picture["address"] = f"{mark}/pictures/{name}.webp"
+    timing.update(mark=mark, bytes=size, files=finished(folder, timing), tracks=tracks(folder, mark, timing))
     (folder / "song.json").write_text(json.dumps(timing, ensure_ascii=False, separators=(",", ":")), "utf8")
-    first = timing["speeds"]["normal"]["pictures"][0]["picture"]
-    return {"id": song.id, "data": f"songs/{song.id}/song.json", "title": timing["title"], "seconds": timing["speeds"]["normal"]["seconds"], "picture": f"{base}/pictures/{first}.webp", "mark": mark, "bytes": size}
+    normal = timing["speeds"]["normal"]
+    cover = timing["pictures"][normal["pictures"][0]["picture"]]["address"]
+    return {
+        "id": song.id, "title": timing["title"], "credit": timing["credit"], "seconds": normal["seconds"],
+        "picture": f"{song.id}/{cover}", "data": f"{song.id}/song.json", "mark": mark, "bytes": size,
+    }
 
 
 def page_files(site, cards):
     outside = [f for f in site.rglob("*") if f.is_file() and f.name not in NOT_THE_PAGE and f.relative_to(site).parts[0] != "songs"]
-    listed = [site / "songs" / "index.json", *(site / "songs" / card["id"] / "song.json" for card in cards), *(site / card["picture"] for card in cards)]
+    listed = [site / "songs" / "index.json", *(site / "songs" / card["id"] / "song.json" for card in cards), *(site / "songs" / card["picture"] for card in cards)]
     return {f.relative_to(site).as_posix(): digest(f.read_bytes()) for f in sorted(outside + listed)}
 
 
@@ -66,7 +95,7 @@ def seal(site):
     for name in songs():
         shrink(site / "songs" / name / "pictures")
         cards.append(seal_song(site, load(name)))
-    (site / "songs" / "index.json").write_text(json.dumps({"songs": cards}, ensure_ascii=False), "utf8")
+    (site / "songs" / "index.json").write_text(json.dumps({"format": FORMAT, "songs": cards}, ensure_ascii=False), "utf8")
     files = page_files(site, cards)
     page = {"version": digest(json.dumps(files, sort_keys=True).encode())[:12], "files": files}
     worker = site / "sw.js"

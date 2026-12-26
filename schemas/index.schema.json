@@ -2,9 +2,12 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://dewijones92.github.io/karaoke/schemas/index.schema.json",
   "title": "The list of songs, songs/index.json",
-  "description": "DRAFT. This file is the only one with a fixed address. Every other address is found by following the ones in it. An address is always relative to the file that names it. A reader skips fields it does not know.",
+  "description": "This file is the only one with a fixed address. Every other address is found by following the ones in it. An address is always relative to the file that names it. A reader skips fields it does not know.",
   "type": "object",
-  "required": ["format", "songs"],
+  "required": [
+    "format",
+    "songs"
+  ],
   "properties": {
     "format": {
       "description": "Goes up only for a change that an old reader would get wrong. New fields do not raise it. A reader skips an entry whose kind, content, speed, key or type it does not know, so a new word in one of those lists does not raise the number either. A reader that finds a higher number than it knows says so and does not guess.",
@@ -13,15 +16,29 @@
     "songs": {
       "description": "In the order in which the page shows them.",
       "type": "array",
-      "items": { "$ref": "#/$defs/song" }
+      "items": {
+        "$ref": "#/$defs/song"
+      }
     }
   },
   "$defs": {
     "words": {
       "description": "The same text in Traditional Chinese and in English.",
       "type": "object",
-      "required": ["zh", "en"],
-      "properties": { "zh": { "type": "string", "minLength": 1 }, "en": { "type": "string", "minLength": 1 } }
+      "required": [
+        "zh",
+        "en"
+      ],
+      "properties": {
+        "zh": {
+          "type": "string",
+          "minLength": 1
+        },
+        "en": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
     },
     "address": {
       "description": "Relative to the file that names it. It can change with every new version of the site, so read it again and do not keep it.",
@@ -31,14 +48,50 @@
     },
     "song": {
       "type": "object",
-      "required": ["id", "title", "credit", "seconds", "picture", "data"],
+      "required": [
+        "id",
+        "title",
+        "credit",
+        "seconds",
+        "picture",
+        "data"
+      ],
       "properties": {
-        "id": { "description": "Never changes once published, and is never given to another song.", "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
-        "title": { "$ref": "#/$defs/words" },
-        "credit": { "description": "Who wrote the words and the music, as one line to show.", "$ref": "#/$defs/words" },
-        "seconds": { "description": "How long the song is at normal speed.", "type": "number", "exclusiveMinimum": 0 },
-        "picture": { "description": "A picture for the card of the song, 16:9.", "$ref": "#/$defs/address" },
-        "data": { "description": "The file with everything else about the song. See song.schema.json.", "$ref": "#/$defs/address" }
+        "id": {
+          "description": "Never changes once published, and is never given to another song.",
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]*$"
+        },
+        "title": {
+          "$ref": "#/$defs/words"
+        },
+        "credit": {
+          "description": "Who wrote the words and the music, as one line to show.",
+          "$ref": "#/$defs/words"
+        },
+        "seconds": {
+          "description": "How long the song is at normal speed.",
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "picture": {
+          "description": "A picture for the card of the song, 16:9.",
+          "$ref": "#/$defs/address"
+        },
+        "data": {
+          "description": "The file with everything else about the song. See song.schema.json.",
+          "$ref": "#/$defs/address"
+        },
+        "mark": {
+          "description": "Changes when the sound, the pictures or the words of the song change.",
+          "type": "string",
+          "pattern": "^[0-9a-f]+$"
+        },
+        "bytes": {
+          "description": "The size of all pieces and pictures of the song together, without the finished films and mixes.",
+          "type": "integer",
+          "minimum": 1
+        }
       }
     }
   }

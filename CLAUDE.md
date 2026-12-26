@@ -18,6 +18,10 @@ https://dewijones92.github.io/karaoke/. [`README.md`](README.md) says how to add
 - **One stage.** `web/stage.js` draws both the page and the film. Do not draw lyrics anywhere else.
 - **A new voice needs written permission** from the person who sang it, covering songs shared in public. A famous singer, or a voice
   cut out of a record, never.
+- **Other apps read the songs**, so `schemas/` is a promise. `format` goes up only for a change that an old reader would get wrong. A new
+  optional field, or a new word in a list such as `kind` or `content`, does not raise it, because readers skip what they do not know.
+- **A song keeps its `id` for good** once it is published. Never rename one, and never give an old one to another song.
+- **Times are worked out once**, in `karaoke/score.py`. The page and the film only read when a line comes, goes and shows its dots.
 - **Never mix two versions.** The sound and pictures of a song are in a folder named after their content, and `sw.js` stores a page
   only when every file has the promised checksum. A new version takes over between songs, never during one.
 - **Other apps share the address** `dewijones92.github.io`, and so its storage. Every cache is called `karaoke-…`, every saved setting

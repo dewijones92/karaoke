@@ -122,16 +122,16 @@ const faultsOnScreen = () => {
       if (box.x + box.width > sideLeft && box.y < side.bottom) out.push(`${words} meets the title`);
       box.line.syllables.forEach((syllable, place) => {
         context.font = `600 ${box.size * 0.37}px KaraokeLatin`;
-        if (context.measureText(syllable.pinyin).width > box.cells[place]) out.push(`${syllable.pinyin} is wider than its character`);
+        if (syllable.pinyin && context.measureText(syllable.pinyin).width > box.cells[place]) out.push(`${syllable.pinyin} is wider than its character`);
       });
     }
-    const top = boxes.find((b) => b.line.slot === 0);
-    const low = boxes.find((b) => b.line.slot === 1);
+    const top = boxes.find((b) => b.line.place === "upper");
+    const low = boxes.find((b) => b.line.place === "lower");
     if (top.y + top.height > low.y + 1) out.push("the two lines overlap");
     for (const box of boxes) {
       for (const dot of stage.dots(box, box.line)) {
         const edge = dot.radius * 1.35;
-        const other = box.line.slot === 0 ? low : top;
+        const other = box.line.place === "upper" ? low : top;
         const words = { top: other.y, bottom: other.y + other.size * 1.55 };
         if (dot.y + edge > words.top && dot.y - edge < words.bottom) out.push(`dots of line ${box.index} cover the other line`);
         if (dot.x - edge < 0 || dot.y - edge < 0) out.push(`dots of line ${box.index} leave the screen`);
@@ -350,8 +350,9 @@ test("a song without a singer plays with the piano and the moving words", async 
   page.on("request", (request) => request.url().endsWith(".mp3") && asked.push(request.url()));
   await page.route("**/songs/moon/song.json", async (route) => {
     const song = await (await route.fetch()).json();
-    song.stems = ["piano", "guide"];
-    song.downloads = song.downloads.filter((file) => file.file.includes("karaoke"));
+    song.tracks = song.tracks.filter((track) => track.content !== "voice");
+    song.files = song.files.filter((file) => file.content === "withoutSinger");
+    song.credits = song.credits.filter((credit) => credit.role !== "voice");
     await route.fulfill({ json: song });
   });
   await page.setViewportSize(SIZES["phone-portrait"]);
@@ -367,6 +368,39 @@ test("a song without a singer plays with the piano and the moving words", async 
   expect(await page.evaluate(faultsOnScreen)).toEqual([]);
   expect(asked.filter((address) => address.includes("vocals"))).toEqual([]);
   expect(troubles).toEqual([]);
+});
+
+test("the sample song has words with spaces, no pinyin and no singer", async ({ page }) => {
+  for (const size of ["small-phone-portrait", "phone-portrait", "laptop"]) {
+    await page.setViewportSize(SIZES[size]);
+    const troubles = await open(page, "http://localhost:4174/karaoke/");
+    expect(await page.evaluate(() => [window.karaoke.song.id, window.karaoke.song.stems])).toEqual(["sample", ["piano", "guide"]]);
+    expect(await page.evaluate(faultsOnScreen), size).toEqual([]);
+    await startPlaying(page);
+    const lines = await page.evaluate(() => window.karaoke.song.speeds.normal.lines.map((line) => (line.start + line.end) / 2));
+    for (const [number, middle] of lines.entries()) {
+      await page.evaluate((at) => window.karaoke.player.seek(at), middle);
+      await page.waitForTimeout(400);
+      await page.screenshot({ path: `test-results/shots/sample-${size}-line-${number + 1}.png` });
+    }
+    expect(troubles).toEqual([]);
+  }
+});
+
+test("a reader skips what it does not know, and says so when the format is too new", async ({ page }) => {
+  await page.route("**/songs/moon/song.json", async (route) => {
+    const song = await (await route.fetch()).json();
+    song.tracks.push({ ...song.tracks[0], content: "violin" }, { ...song.tracks[0], type: "audio/opus" });
+    song.files.push({ ...song.files[0], kind: "score" }, { ...song.files[0], content: "violinOnly" });
+    song.somethingNew = true;
+    await route.fulfill({ json: song });
+  });
+  await open(page);
+  await expect(page.locator("#downloads a")).toHaveCount(4);
+  await startPlaying(page);
+  await page.route("**/songs/index.json", async (route) => route.fulfill({ json: { ...(await (await route.fetch()).json()), format: 2 } }));
+  await page.reload();
+  await expect(page.locator("#status")).toBeVisible();
 });
 
 test("a failed track says so, and one press tries again", async ({ page }) => {
