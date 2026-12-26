@@ -293,8 +293,9 @@ test("a song without a singer plays with the piano and the moving words", async 
   page.on("request", (request) => request.url().endsWith(".mp3") && asked.push(request.url()));
   await page.route("**/songs/moon/song.json", async (route) => {
     const song = await (await route.fetch()).json();
-    song.stems = ["piano", "guide"];
-    song.downloads = song.downloads.filter((file) => file.file.includes("karaoke"));
+    song.tracks = song.tracks.filter((track) => track.content !== "voice");
+    song.files = song.files.filter((file) => file.content === "withoutSinger");
+    song.credits = song.credits.filter((credit) => credit.role !== "voice");
     await route.fulfill({ json: song });
   });
   await page.setViewportSize(SIZES["phone-portrait"]);
@@ -310,6 +311,40 @@ test("a song without a singer plays with the piano and the moving words", async 
   expect(await page.evaluate(faultsOnScreen)).toEqual([]);
   expect(asked.filter((address) => address.includes("vocals"))).toEqual([]);
   expect(troubles).toEqual([]);
+});
+
+test("the sample song has words with spaces, no pinyin and no singer", async ({ page }) => {
+  for (const size of ["small-phone-portrait", "phone-portrait", "laptop"]) {
+    await page.setViewportSize(SIZES[size]);
+    const troubles = await open(page, "http://localhost:4174/karaoke/");
+    expect(await page.evaluate(() => [window.karaoke.song.id, window.karaoke.song.stems])).toEqual(["sample", ["piano", "guide"]]);
+    expect(await page.evaluate(faultsOnScreen), size).toEqual([]);
+    await startPlaying(page);
+    const lines = await page.evaluate(() => window.karaoke.song.speeds.normal.lines.map((line) => (line.start + line.end) / 2));
+    for (const [number, middle] of lines.entries()) {
+      await page.evaluate((at) => window.karaoke.player.seek(at), middle);
+      await page.waitForTimeout(400);
+      await page.screenshot({ path: `test-results/shots/sample-${size}-line-${number + 1}.png` });
+      if (size === "laptop" && number === 1) await page.screenshot({ path: "evidence/sample-singing.jpg", type: "jpeg", quality: 88 });
+    }
+    expect(troubles).toEqual([]);
+  }
+});
+
+test("a reader skips what it does not know, and says so when the format is too new", async ({ page }) => {
+  await page.route("**/songs/moon/song.json", async (route) => {
+    const song = await (await route.fetch()).json();
+    song.tracks.push({ ...song.tracks[0], content: "violin" }, { ...song.tracks[0], type: "audio/opus" });
+    song.files.push({ ...song.files[0], kind: "score" }, { ...song.files[0], content: "violinOnly" });
+    song.somethingNew = true;
+    await route.fulfill({ json: song });
+  });
+  await open(page);
+  await expect(page.locator("#downloads a")).toHaveCount(4);
+  await startPlaying(page);
+  await page.route("**/songs/index.json", async (route) => route.fulfill({ json: { ...(await (await route.fetch()).json()), format: 2 } }));
+  await page.reload();
+  await expect(page.locator("#status")).toBeVisible();
 });
 
 test("a failed track says so, and one press tries again", async ({ page }) => {

@@ -49,6 +49,35 @@ jobs:
         with:
           reports: reports
 
+  sample:
+    needs: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env: { SONGS: tests/songs }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with: { python-version: "3.12", cache: pip, cache-dependency-path: requirements*.txt }
+      - run: pip install -r requirements.txt
+      - run: sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends ffmpeg
+      - uses: actions/cache@v6
+        with: { path: build/fonts/*.ttf, key: "fonts-${{ needs.plan.outputs.fonts }}" }
+      - name: Build the made-up song as a small site of its own
+        run: |
+          mkdir -p tests/songs/sample/pictures sample/songs/sample
+          ffmpeg -hide_banner -loglevel error -f lavfi -i "gradients=s=1344x756:c0=0x23407a:c1=0xf0a868:x0=0:y0=0:x1=0:y1=756:d=1" -frames:v 1 tests/songs/sample/pictures/sky.jpg
+          ffmpeg -hide_banner -loglevel error -f lavfi -i "gradients=s=1344x756:c0=0x7fb8c8:c1=0x0c2f4a:x0=0:y0=0:x1=0:y1=756:d=1" -frames:v 1 tests/songs/sample/pictures/sea.jpg
+          for variant in normal-3 normal+0 normal+3 slow-3 slow+0 slow+3; do
+            python -m karaoke.tracks --song sample --variant "$variant" --home none --voice none --out build/sample
+          done
+          mv build/sample/audio build/sample/download sample/songs/sample/
+          python -m karaoke.site --out sample --fonts build/fonts
+          python -m karaoke.seal sample
+          python -m karaoke.contract sample
+          python -m karaoke.expected --only expected > sample/songs/sample/expected.json
+      - uses: actions/upload-artifact@v7
+        with: { name: sample, path: sample, include-hidden-files: true, retention-days: 14 }
+
   tracks:
     needs: plan
     name: "tracks (${{ matrix.song }}, ${{ matrix.variant }})"
@@ -156,7 +185,7 @@ jobs:
         with: { name: "film-${{ matrix.song }}-${{ matrix.part }}", path: film, retention-days: 3 }
 
   finish:
-    needs: [site, video]
+    needs: [site, video, sample]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -172,6 +201,8 @@ jobs:
         with: { name: site-without-video, path: site }
       - uses: actions/download-artifact@v8
         with: { pattern: film-*, path: film, merge-multiple: true }
+      - uses: actions/download-artifact@v8
+        with: { name: sample, path: sample }
       - run: |
           for folder in film/*; do
             song=$(basename "$folder")
@@ -187,10 +218,13 @@ jobs:
             done
           done
           node video/icons.mjs site/dist/icons
-          python -m karaoke.site --out site/dist --describe-only
           python -m karaoke.seal site/dist
-          python -m karaoke.weigh site/dist
           mkdir -p evidence
+          python -m karaoke.contract site/dist | tee evidence/promises-kept.txt
+          cp -r schemas site/dist/schemas
+          mkdir site/dist/sample
+          cp -r sample/songs/. site/dist/sample/
+          python -m karaoke.weigh site/dist
           for folder in frames/*; do
             cp "$(ls "$folder"/karaoke-*.jpg | sort -V | sed -n 2p)" "evidence/film-$(basename "$folder").jpg"
           done
@@ -219,6 +253,8 @@ jobs:
       - run: npx playwright install --with-deps webkit
       - uses: actions/download-artifact@v8
         with: { name: site, path: dist }
+      - uses: actions/download-artifact@v8
+        with: { name: sample, path: sample }
       - run: npx playwright test --shard "${{ matrix.part }}/4"
       - name: Keep the tests and pictures as evidence for the pull request
         if: ${{ !cancelled() && github.event_name == 'pull_request' }}
@@ -231,7 +267,7 @@ jobs:
 
   gate:
     name: Gate (lint, unit, singing, film, browser)
-    needs: [plan, check, tracks, site, video, finish, browser]
+    needs: [plan, check, sample, tracks, site, video, finish, browser]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5

@@ -80,16 +80,16 @@ export const faultsOnScreen = () => {
       if (box.x + box.width > sideLeft && box.y < side.bottom) out.push(`${words} meets the title`);
       box.line.syllables.forEach((syllable, place) => {
         context.font = `600 ${box.size * 0.37}px KaraokeLatin`;
-        if (context.measureText(syllable.pinyin).width > box.cells[place]) out.push(`${syllable.pinyin} is wider than its character`);
+        if (syllable.pinyin && context.measureText(syllable.pinyin).width > box.cells[place]) out.push(`${syllable.pinyin} is wider than its character`);
       });
     }
-    const top = boxes.find((b) => b.line.slot === 0);
-    const low = boxes.find((b) => b.line.slot === 1);
+    const top = boxes.find((b) => b.line.place === "upper");
+    const low = boxes.find((b) => b.line.place === "lower");
     if (top.y + top.height > low.y + 1) out.push("the two lines overlap");
     for (const box of boxes) {
       for (const dot of stage.dots(box, box.line)) {
         const edge = dot.radius * 1.35;
-        const other = box.line.slot === 0 ? low : top;
+        const other = box.line.place === "upper" ? low : top;
         const words = { top: other.y, bottom: other.y + other.size * 1.55 };
         if (dot.y + edge > words.top && dot.y - edge < words.bottom) out.push(`dots of line ${box.index} cover the other line`);
         if (dot.x - edge < 0 || dot.y - edge < 0) out.push(`dots of line ${box.index} leave the screen`);
