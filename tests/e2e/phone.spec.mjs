@@ -34,17 +34,25 @@ test("a tap starts the song, and the words follow it upright and sideways", asyn
   await expect(page.locator("#play")).toHaveAttribute("data-state", "playing", { timeout: 60_000 });
   const line = await page.evaluate(() => window.karaoke.song.speeds.normal.lines[1]);
   const upright = page.viewportSize();
-  for (const size of [upright, turned(upright)]) {
+  const both = [upright, turned(upright)];
+  const singAt = async (size) => {
     await page.setViewportSize(size);
     await page.evaluate((at) => window.karaoke.player.seek(at), line.start);
     await expect(page.locator("#play")).toHaveAttribute("data-state", "playing");
+  };
+  for (const size of both) {
+    await singAt(size);
     const before = await page.evaluate(() => window.karaoke.player.position);
     await page.waitForTimeout(1200);
-    await page.screenshot({ path: `test-results/phone/${project.name}-singing-${size.width}x${size.height}.png`, caret: "initial" });
-    if (project.name === "iphone") await page.screenshot({ path: `evidence/iphone-${size.width < size.height ? "upright" : "sideways"}.jpg`, type: "jpeg", quality: 88, caret: "initial" });
     expect(await page.evaluate(() => window.karaoke.player.position)).toBeGreaterThan(before + 0.6);
   }
   expect(troubles).toEqual([]);
+  for (const size of both) {
+    await singAt(size);
+    await page.waitForTimeout(1200);
+    await page.screenshot({ path: `test-results/phone/${project.name}-singing-${size.width}x${size.height}.png`, caret: "initial" });
+    if (project.name === "iphone") await page.screenshot({ path: `evidence/iphone-${size.width < size.height ? "upright" : "sideways"}.jpg`, type: "jpeg", quality: 88, caret: "initial" });
+  }
 });
 
 test("a finger that moves a slider sideways can still scroll the page", async ({ page }) => {

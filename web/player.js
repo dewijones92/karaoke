@@ -289,10 +289,16 @@ export class Player {
     return Math.max(this.offset, Math.min(this.seconds, this.offset + this.context.currentTime - this.startedAt - late));
   }
 
+  soundUntil() {
+    let next = this.pieceAt(this.offset);
+    while (this.sources.has(next)) next += 1;
+    return next * this.piece.seconds;
+  }
+
   tick() {
     if (!this.playing) return;
     const now = this.clockPosition();
-    const heard = (Math.max(-1, ...this.sources.keys()) + 1) * this.piece.seconds;
+    const heard = this.soundUntil();
     if (now >= this.seconds && heard >= this.seconds) {
       this.halt();
       this.offset = 0;
