@@ -151,7 +151,7 @@ class Song:
     def count_in(self, first_beat, previous_release):
         if first_beat - previous_release >= 4:
             return 4
-        opens_section = any(0 <= start - first_beat <= 1 for start in self.count_in_beats)
+        opens_section = any(0 <= start - first_beat < self.beats_per_bar for start in self.count_in_beats)
         return 3 if opens_section else 0
 
     def timing(self):

@@ -87,6 +87,14 @@ def test_timing_runs_forward(moon, speed):
     assert [len(line["dots"]) for line in table["lines"] if line["dots"]] == [4, 3, 3, 3, 4, 3]
 
 
+@pytest.mark.parametrize("name", songs())
+def test_every_count_in_shows_its_dots(name):
+    song = load(name)
+    counted = [line["syllables"][0]["notes"][0].beat for line, timed in zip(song.lines, song.timing()["speeds"]["normal"]["lines"]) if timed["dots"]]
+    for start in song.count_in_beats:
+        assert len([beat for beat in counted if 0 <= start - beat < song.beats_per_bar]) == 1
+
+
 def test_readings():
     assert [plain(p) for p in ("qù", "nǚ", "lüè", "de")] == ["qu", "nv", "lve", "de"]
     assert [tone(p) for p in ("yī", "rú", "wǒ", "ài", "de")] == [1, 2, 3, 4, 5]

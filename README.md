@@ -37,8 +37,8 @@ A song is a folder. The code and the workflow find it by themselves.
 | `voice` | How the singer sounds. Leave it out for a song with piano and moving words only. |
 | `sections[].texture`, `energy` | How busy (`sparse`, `flow`, `full`, `solo`) and how loud the piano is. |
 | `sections[].id` | A name. In a section called `interlude` the piano doubles the tune an octave lower. |
-| `sections[].countIn` | Dots before the singer comes in. |
-| `lines[].text`, `pinyin` | The words, a space between characters. A `~` after a character gives it one more note. |
+| `sections[].countIn` | Dots before the singer comes in, also when the first words come up to a bar early. |
+| `lines[].text`, `pinyin` | The words, a space between characters. A `~` after a character gives it one more note. A `\|` between two characters is a pause: it leaves a gap on the screen and takes no note and no pinyin. |
 | `pictures`, `lines[].picture` | The pictures, the point each one keeps in view, and which one a line shows. |
 
 The build stops with a clear message when a bar has the wrong length, when notes and words do not match up, or when the
