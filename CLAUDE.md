@@ -1,0 +1,33 @@
+# karaoke 🎤
+
+A static karaoke page, published at https://dewijones92.github.io/karaoke/. [`README.md`](README.md) says how to add a song, how it is
+built, and whose work is in it. This file holds what is easy to get wrong.
+
+## Rules
+
+- **This repository is public.** No names of people, email addresses, home folder paths, secrets or links to private files,
+  in files, commits or pull requests. No scans of sheet music, no recordings and no photos made by somebody else.
+- **A song is a folder, not code.** If a new song needs a change in `web/`, `video/` or the workflow, make that change
+  work for every song.
+- **One timing table.** `karaoke/score.py` makes it, and the voice, the piano, the page and the film read it. Never write a time
+  by hand anywhere else.
+- **One stage.** `web/stage.js` draws both the page and the film. Do not draw lyrics anywhere else.
+- **A new voice needs written permission** from the person who sang it, covering songs shared in public. A famous singer, or a voice
+  cut out of a record, never.
+- **No donate button, no analytics, no request to another site.** The page stays `noindex`. A test fails on any outside request.
+- **Words on the page live in `web/strings.js`**, in Traditional Chinese as used in Taiwan, and in English.
+
+## Working on it
+
+- GitHub Actions builds, tests and lints. The full site is the `site` artifact of a run, frames of the film are in `frames`, and screenshots
+  of the page are in `screens-*`. Look at them after any change to how things look.
+- The voice and the film are the slow parts and are cached. The voice is sung again when `song.json`, `chiaki.py` or `score.py` changes.
+- `Singing` (`sing.yml`) is started by hand. It compares SoulX-Singer with CHiAKi.
+- A merge to `main` publishes to GitHub Pages.
+
+## Paid for already
+
+- **Browsers differ on the silence at the start of an MP3.** Some cut it off, some keep it. `paddingOf` in `web/player.js` looks at the
+  length the browser decoded and skips it only when it is there. All tracks are encoded the same way, so they agree either way.
+- **iPhones ignore `audio.volume`.** Every slider is a Web Audio gain, and sound starts from a tap.
+- **Pinyin shows dictionary tones.** 不移 is `bù yí`, not `bú yí`, as on printed karaoke.

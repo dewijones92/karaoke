@@ -6,6 +6,7 @@ import pytest
 from karaoke import arrange, piano
 from karaoke.chiaki import project
 from karaoke.measure import distance, onsets, pitches
+from karaoke.plan import jobs, moments
 from karaoke.score import Song, degree_to_midi, load, parse_bar, plain, tone
 from karaoke.site import songs
 
@@ -123,3 +124,10 @@ def test_distance():
 def test_song_from_folder_only(tmp_path, moon):
     (tmp_path / "song.json").write_text((moon.folder / "song.json").read_text("utf8"), "utf8")
     assert Song(tmp_path).timing() == moon.timing()
+
+
+def test_the_build_finds_every_song_speed_and_key(moon):
+    planned = {(job["song"], job["variant"]) for job in jobs()["tracks"]}
+    assert {("moon", v) for v in ("normal-3", "normal+0", "normal+3", "slow-3", "slow+0", "slow+3")} <= planned
+    assert {job["song"] for job in jobs()["video"]} == set(songs())
+    assert all(0 < at < moon.seconds("normal") for at in moments("moon"))
