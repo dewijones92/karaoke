@@ -74,6 +74,11 @@ def onsets(song, audio, rate, track, speed, window=None):
     return out
 
 
+FAMILIAR_LIMIT = 0.10
+MISSED_WHEN_SHUFFLED = 0.332
+CHANCE_MARGIN = 0.05
+
+
 def words(song, audio, rate, speed):
     clock, rows, windows = song.clock(speed), [], []
     for number, line in enumerate(song.lines):
@@ -84,7 +89,15 @@ def words(song, audio, rate, speed):
     for index, row in enumerate(rows):
         row["heard"] = {name: texts[index] for name, texts in written.items()}
         row["right"] = {name: recognised(row["readings"], syllables(text)) for name, text in row["heard"].items()}
+        wrong = rows[(index + 1) % len(rows)]["readings"]
+        row["rightIfWrongLine"] = {name: recognised(wrong, syllables(text)) for name, text in row["heard"].items()}
     return rows
+
+
+def missed_if_wrong(rows):
+    """The same count against the words of another line: what a singer of the wrong words would get."""
+    marks = [any(pair) for row in rows for pair in zip(*row["rightIfWrongLine"].values())]
+    return round(1 - sum(marks) / len(marks), 3)
 
 
 def understood(rows):
@@ -97,6 +110,11 @@ def understood(rows):
         "worstLineMissedByAll": round(max(sum(line) / len(line) for line in by_all), 3),
         "missedSyllables": [f"{row['line']}:{row['want'][i]} {row['readings'][i]}" for row, line in zip(rows, by_all) for i, bad in enumerate(line) if bad],
     }
+
+
+def word_limit(song):
+    """Listeners who know a song by heart fill in what they miss. For words they cannot know, the limit is what they missed in shuffled words."""
+    return FAMILIAR_LIMIT if song.data.get("listenersKnowIt", True) else round(MISSED_WHEN_SHUFFLED + CHANCE_MARGIN, 3)
 
 
 def summary(song, audio, rate, speed, key, hear=False):
@@ -134,13 +152,14 @@ def summary(song, audio, rate, speed, key, hear=False):
     result["silentBars"] = [{"from": round(a, 1), "to": round(b, 1), "loudestDb": round(float(loud[int(a / STEP) : int(b / STEP)].max()), 1)} for a, b in gaps]
     if hear:
         result["words"] = words(song, audio, rate, speed)
-        result["understood"] = understood(result["words"])
+        result["understood"] = {**understood(result["words"]), "missedByAllOnWrongWords": missed_if_wrong(result["words"]), "limit": word_limit(song)}
     return result
 
 
 def faults(result):
     """What would make a line be sung again. The limits are wide enough for vibrato and a natural scoop."""
     notes, understood = result["notes"], result.get("understood", {})
+    limit = understood.get("limit", FAMILIAR_LIMIT)
     checks = {
         "octave errors": result["octaveErrors"] > 0,
         "more than 3% of notes without a clear pitch": result["notesWithoutPitch"] > 0.03 * notes,
@@ -150,8 +169,8 @@ def faults(result):
         "a line starting more than 150 ms from its beat": abs(result["worstEntryMs"] or 0) > 150,
         "clipping": result["clippedSamples"] > 0,
         "sound where the singer should be silent": any(gap["loudestDb"] > -45 for gap in result.get("silentBars", [])),
-        "more than 10% of syllables misheard by every listener": understood.get("missedByAll", 0) > 0.10,
-        "a line with half of its syllables misheard by every listener": understood.get("worstLineMissedByAll", 0) >= 0.5,
+        f"more than {limit:.1%} of syllables misheard by every listener": understood.get("missedByAll", 0) > limit,
+        "a line with half of its syllables misheard by every listener": limit == FAMILIAR_LIMIT and understood.get("worstLineMissedByAll", 0) >= 0.5,
     }
     return [name for name, bad in checks.items() if bad]
 

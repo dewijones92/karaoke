@@ -49,6 +49,11 @@ https://dewijones92.github.io/karaoke/. [`README.md`](README.md) says how to add
   line at a time, and believe a mistake only when two of them make it.
 - **Moving a mouse shows the full-screen controls, and then the click arrives.** A click that toggles would hide them again at once. A click
   within 0.6 s of showing them does nothing more.
+- **The speech recognisers know famous songs by heart.** Of `moon` both of them miss 1% to 3% of the syllables. When the same singer sang
+  the same tune with the words of `moon` shuffled, both missed 33.2%. So for words they cannot know (`"listenersKnowIt": false`) the limit
+  is that measurement plus 5 points, two standard deviations of chance over 320 syllables, and no single line can fail the check. Every
+  report also counts the misses against the wrong line, to show what a really bad take would get. The owner listened to one trial version of `reasons`
+  (normal, lower key, 22.5% missed) and one of `westsea` (normal, middle key, 31.6%) and was happy. That was a general impression, not a check of every word.
 - **The singer never sings a song the same way twice**, also with the same seed. The build measures every take by the same limits
   and sings again after a bad one, three takes at most. Do not loosen a limit for a bad take.
 - **A retake is luck, not a cure.** In `moon`, 也真 in 我的情也真 and 我的愛也真 is sung unclearly in most versions. The slow, low version failed
