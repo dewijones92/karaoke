@@ -20,10 +20,8 @@ const painted = (page, number, time) =>
       const context = canvas.getContext("2d", { willReadFrequently: true });
       stage.draw(context, 1280, 720, at);
       const box = stage.place(context, 1280, 720, { line: stage.lines[index], index });
-      let x = box.x;
-      return box.cells.map((cell) => {
-        const { data } = context.getImageData(x, box.y + box.size * 0.45, cell, box.size * 1.05);
-        x += cell;
+      return box.cells.map((cell, place) => {
+        const { data } = context.getImageData(box.x + box.starts[place], box.y + box.size * 0.45, cell, box.size * 1.05);
         let blue = 0;
         for (let n = 0; n < data.length; n += 4) if (data[n] < 60 && data[n + 1] < 70 && data[n + 2] > 185) blue += 1;
         return blue;
@@ -32,14 +30,8 @@ const painted = (page, number, time) =>
     [number, time],
   );
 
-test("the sweep colours exactly the characters that have been sung", async ({ page }) => {
-  await open(page);
-  const table = await page.evaluate(() => window.karaoke.song.speeds.normal.lines);
-  const held = table.findIndex((line) => line.syllables.at(-1).end - line.syllables.at(-1).start > 2);
-  const slurred = table.findIndex((line) => line.syllables.some((s) => s.notes.length > 1));
-  expect(held).toBeGreaterThanOrEqual(0);
-  expect(slurred).toBeGreaterThanOrEqual(0);
-  for (const number of new Set([0, held, slurred, 13, 30])) {
+async function sweepsRight(page, table, numbers) {
+  for (const number of numbers) {
     const line = table[number];
     const words = line.syllables.map((s) => s.char).join("");
     const whole = await painted(page, number, line.end - 0.001);
@@ -58,7 +50,29 @@ test("the sweep colours exactly the characters that have been sung", async ({ pa
       });
     }
   }
+}
+
+test("the sweep colours exactly the characters that have been sung", async ({ page }) => {
+  await open(page);
+  const table = await page.evaluate(() => window.karaoke.song.speeds.normal.lines);
+  const held = table.findIndex((line) => line.syllables.at(-1).end - line.syllables.at(-1).start > 2);
+  const slurred = table.findIndex((line) => line.syllables.some((s) => s.notes.length > 1));
+  expect(held).toBeGreaterThanOrEqual(0);
+  expect(slurred).toBeGreaterThanOrEqual(0);
+  await sweepsRight(page, table, new Set([0, held, slurred, 13, 30]));
 });
+
+for (const id of ["reasons", "westsea"]) {
+  test(`the sweep crosses a pause and a slur in ${id}`, async ({ page }) => {
+    await open(page, `./?song=${id}`);
+    const table = await page.evaluate(() => window.karaoke.song.speeds.normal.lines);
+    const paused = table.findIndex((line) => line.syllables.some((s) => s.gap));
+    const slurred = table.findIndex((line) => line.syllables.some((s) => s.notes.length > 1));
+    const longest = table.reduce((most, line, index) => (line.syllables.length > table[most].syllables.length ? index : most), 0);
+    expect(Math.min(paused, slurred)).toBeGreaterThanOrEqual(0);
+    await sweepsRight(page, table, new Set([paused, slurred, longest]));
+  });
+}
 
 test("the screen follows the player", async ({ page }) => {
   await open(page);
@@ -96,6 +110,7 @@ const faultsOnScreen = () => {
   const { width, height } = canvas;
   const immersive = document.documentElement.classList.contains("immersive");
   const bar = immersive ? document.querySelector("#bar").offsetHeight * (height / canvas.getBoundingClientRect().height) : 0;
+  if (stage.card(context, width, height).creditWidth > width * 0.95) out.push("the names of the writers are cut off");
   for (const lift of new Set([0, bar])) {
     const side = stage.sideTitle(context, width, height, lift);
     const sideLeft = side.x - side.size * 0.6;
@@ -172,7 +187,7 @@ for (const [name, viewport] of Object.entries(SIZES)) {
 test("English labels fit too", async ({ page }) => {
   await page.setViewportSize(SIZES["phone-portrait"]);
   await open(page);
-  await page.locator("#language").click();
+  await page.locator("#app .language").click();
   await expect(page.locator("#start")).toHaveText("🎤 Start singing");
   expect(await page.evaluate(faultsOnScreen)).toEqual([]);
   await page.evaluate(() => scrollTo(0, 1e6));
@@ -252,38 +267,77 @@ test("the screen is kept on only while the song plays", async ({ page }) => {
   expect(await held()).toBe(0);
 });
 
-test("with two songs the page offers a choice", async ({ page }) => {
-  await page.route("**/songs/index.json", (route) =>
-    route.fulfill({ json: { songs: [{ id: "moon", title: { zh: "月亮代表我的心", en: "The Moon Represents My Heart" } }, { id: "second", title: { zh: "月亮代表我的心", en: "Second" } }] } }),
-  );
-  await page.route("**/songs/second/**", (route) => route.continue({ url: route.request().url().replace("/second/", "/moon/") }));
-  await page.setViewportSize(SIZES["phone-portrait"]);
+test("the address without a song still opens the moon", async ({ page }) => {
   await open(page, "./");
-  const links = page.locator("#songs a");
-  await expect(links).toHaveCount(2);
-  await expect(links.nth(0)).toHaveAttribute("aria-current", "page");
-  expect(await page.evaluate(faultsOnScreen)).toEqual([]);
-  await links.nth(1).scrollIntoViewIfNeeded();
-  await page.screenshot({ path: "test-results/shots/two-songs.png" });
-  await links.nth(1).click();
-  await expect(page).toHaveURL(/\?song=second$/);
+  expect(await page.evaluate(() => window.karaoke.song.id)).toBe("moon");
+  await expect(page.locator("#home")).toBeVisible();
+});
+
+for (const size of ["small-phone-portrait", "phone-portrait", "phone-landscape", "laptop"]) {
+  test(`the song list shows every song on a card: ${size}`, async ({ page }) => {
+    await page.setViewportSize(SIZES[size]);
+    await page.goto("./?songs");
+    await expect(page.locator("html")).toHaveAttribute("data-ready", "yes");
+    const { songs } = await page.evaluate(async () => (await fetch("songs/index.json")).json());
+    const cards = page.locator("#list .cards a");
+    await expect(cards).toHaveCount(songs.length);
+    await expect(page.locator("#app")).toBeHidden();
+    for (const [index, song] of songs.entries()) {
+      const card = cards.nth(index);
+      await expect(card.locator("strong")).toHaveText(song.title.zh);
+      await expect(card.locator(".length")).toHaveText(/^⏱️ \d:\d\d$/);
+      await card.scrollIntoViewIfNeeded();
+      await expect.poll(() => card.locator("img").evaluate((image) => image.naturalWidth)).toBeGreaterThan(600);
+    }
+    const faults = await page.evaluate(() => {
+      const wide = [...document.querySelectorAll("#list *")].filter((element) => element.getBoundingClientRect().right > innerWidth + 0.5 || element.scrollWidth > element.clientWidth + 1);
+      return wide.filter((element) => getComputedStyle(element).display !== "inline").map((element) => element.outerHTML.slice(0, 80));
+    });
+    expect(faults).toEqual([]);
+    await page.evaluate(() => scrollTo(0, 0));
+    await page.screenshot({ path: `test-results/shots/list-${size}.png`, fullPage: true });
+    if (size === "phone-portrait") await page.screenshot({ path: "evidence/song-list.jpg", type: "jpeg", quality: 88 });
+  });
+}
+
+test("a card opens its song, and the way back is always there", async ({ page }) => {
+  await page.setViewportSize(SIZES["phone-portrait"]);
+  await page.goto("./?songs");
+  await page.locator("#list .cards a").nth(1).click();
+  await expect(page).toHaveURL(/\?song=reasons$/);
   await expect(page.locator("html")).toHaveAttribute("data-ready", "yes");
-  await expect(links.nth(1)).toHaveAttribute("aria-current", "page");
   await startPlaying(page);
+  await page.locator("#home").click();
+  await expect(page.locator("#list .cards a").first()).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL(/\?song=reasons$/);
+  await page.locator("#home").click();
+  await page.locator("#list .language").click();
+  await expect(page.locator("#list h1")).toHaveText("🎶 Choose a song");
+  await expect(page.locator("#list strong").nth(1)).toHaveText("I Have Many Reasons to Sing");
 });
 
 test("every song opens, plays and fits", async ({ page }) => {
   await open(page, "./");
   const { songs } = await page.evaluate(async () => (await fetch("songs/index.json")).json());
-  await expect(page.locator("#songs")).toBeVisible({ visible: songs.length > 1 });
   test.setTimeout(60_000 * (1 + songs.length));
   for (const { id } of songs) {
-    for (const size of ["phone-portrait", "laptop"]) {
+    for (const size of ["small-phone-portrait", "phone-portrait", "laptop"]) {
       await page.setViewportSize(SIZES[size]);
       await open(page, `./?song=${id}`);
       expect(await page.evaluate(() => window.karaoke.song.id)).toBe(id);
       expect(await page.evaluate(faultsOnScreen), `${id} on a ${size}`).toEqual([]);
+      await page.screenshot({ path: `test-results/shots/${id}-${size}-0-poster.png` });
+      await page.locator("#start").evaluate((button) => (button.hidden = true));
+      const lines = await page.evaluate(() => window.karaoke.song.speeds.normal.lines.map((line) => (line.start + line.end) / 2));
+      for (let number = 2; number < lines.length; number += 9) {
+        await page.evaluate((at) => window.karaoke.player.seek(at), lines[number]);
+        await page.waitForTimeout(150);
+        await page.screenshot({ path: `test-results/shots/${id}-${size}-line-${number + 1}.png` });
+        if (size === "laptop" && number === 11) await page.screenshot({ path: `evidence/${id}-singing.jpg`, type: "jpeg", quality: 88 });
+      }
     }
+    await open(page, `./?song=${id}`);
     await startPlaying(page);
   }
 });

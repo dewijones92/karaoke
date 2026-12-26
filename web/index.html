@@ -13,9 +13,15 @@
     <script type="module" src="app.js"></script>
   </head>
   <body>
+    <main id="list" hidden>
+      <h1 data-text="choose">🎶 請選一首歌</h1>
+      <nav class="cards"></nav>
+      <button type="button" class="chip language"></button>
+    </main>
     <main id="app">
       <section id="screen">
         <canvas id="stage"></canvas>
+        <a id="home" class="chip" href="?songs" data-text="songs">🎶 選歌</a>
         <button id="start" type="button"><span class="start-icon" aria-hidden="true"></span><span data-text="start">🎤 開始唱歌</span></button>
         <p id="status" role="status" hidden></p>
         <div id="bar">
@@ -28,10 +34,6 @@
         </div>
       </section>
       <section id="controls">
-        <nav class="panel" id="songs" hidden>
-          <h2 data-text="songs">🎶 選歌</h2>
-          <div class="files"></div>
-        </nav>
         <div class="panel" id="mixer">
           <h2 data-text="mixer">🎚️ 音量</h2>
           <div class="fader" data-stem="vocals">
@@ -55,7 +57,7 @@
             <legend data-text="key">🎼 升降調</legend>
             <div class="options">
               <label><input type="radio" name="key" value="low" /><span class="face" data-text="low">低一點</span></label>
-              <label><input type="radio" name="key" value="original" checked /><span class="face" data-text="original">原調</span></label>
+              <label><input type="radio" name="key" value="original" checked /><span class="face" data-text="original">適中</span></label>
               <label><input type="radio" name="key" value="high" /><span class="face" data-text="high">高一點</span></label>
             </div>
           </fieldset>
@@ -72,7 +74,7 @@
           <div class="files"></div>
         </div>
         <footer>
-          <button id="language" type="button" class="chip"></button>
+          <button type="button" class="chip language"></button>
           <details>
             <summary data-text="credits">ℹ️ 製作資訊</summary>
             <p id="song-credit"></p>
