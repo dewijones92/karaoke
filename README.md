@@ -8,6 +8,7 @@ the tune are separate tracks, mixed live, so anyone can turn the singer down and
 - 🎚️ Sliders for the voice, the piano and the guide, and one button that turns the singer on or off
 - 🎹 Three keys and two speeds, each one played and sung afresh, never stretched
 - 🔴 Dots that count you in, pinyin over every character, and a colour sweep that follows every note
+- 🎶 A list of songs with a big picture, the title and the length of each one
 - ⬇️ The song as MP4 and MP3, with and without the singer
 - 📺 Works on a phone, a laptop and a TV, with no accounts, no tracking and nothing loaded from anywhere else
 
@@ -23,13 +24,17 @@ A song is a folder. The code and the workflow find it by themselves.
 | In `song.json` | What it means |
 |---|---|
 | `added` | The day it was added, `2026-12-26`. The page opens with the oldest song. |
+| `listenersKnowIt` | `false` for words that the speech recognisers cannot know from memory. They then may miss 38.2% of the syllables instead of 10%. See `CLAUDE.md`. |
 | `tonic` | Where "1" is, in semitones above C. |
 | `tempo.speeds` | Beats per minute for each speed. `ease` slows the ending down, after the last sung note: the singer keeps one tempo. |
 | `keys` | Semitones up or down for each key button. |
 | `sections[].bars` | The tune in number notation, one string per bar, `note:beats`. `5,` is an octave down, `1'` an octave up, `b6` flat, `r` a rest. |
+| `-:2` | Hold the note before it, also over a bar line. |
+| `1:2/3` | A length can be a fraction, for three notes in the time of two. |
 | `*3:1` | A note for the piano only, nobody sings it. |
 | `5,/1:1.5` and `~6:.5` | A grace note and a mordent. The guide plays them, the singer does not. |
-| `sections[].chords` | The chords of each bar, written as if in C. |
+| `sections[].chords` | One or two chords for each bar, written as if in C. `C/E` is C with E at the bottom. |
+| `voice` | How the singer sounds. Leave it out for a song with piano and moving words only. |
 | `sections[].texture`, `energy` | How busy (`sparse`, `flow`, `full`, `solo`) and how loud the piano is. |
 | `sections[].id` | A name. In a section called `interlude` the piano doubles the tune an octave lower. |
 | `sections[].countIn` | Dots before the singer comes in. |
@@ -39,7 +44,7 @@ A song is a folder. The code and the workflow find it by themselves.
 The build stops with a clear message when a bar has the wrong length, when notes and words do not match up, or when the
 tempo eases while somebody still sings.
 
-With two songs or more the page shows a list to choose from. `?song=<id>` after the address opens one directly.
+`?songs` after the address is the list of songs, and `?song=<id>` opens one directly. The address alone opens the oldest song.
 
 ## How it is built
 
@@ -67,11 +72,31 @@ Everything runs in GitHub Actions (`.github/workflows/build.yml`). A merge to `m
   speed, that the singer can be silenced alone, that the colour is where the voice is, that every download plays, and
   that nothing overlaps on a phone, a laptop or a TV.
 
+- **The published page** (`tests/e2e/live.spec.mjs`): the browser job runs this against the new site, and after a merge it runs again
+  against the real address: every song starts, the singer can be switched off, and the four downloads answer with the right size.
+  Its pictures are in the `live` artifact.
+
 ## Credits and licences
 
-**The song** 〈月亮代表我的心〉: words by 孫儀 (Sun Yi), music by 翁清溪 (Weng Ching-hsi). It belongs to its owners. Nothing in
-this repository gives you any right to it, and the code licence does not cover it. The arrangement and the
-recording here were made from scratch.
+**The songs** belong to their owners. Nothing in this repository gives you any right to them, and the code licence does not cover
+them. The arrangements and the recordings here were made from scratch.
+
+| Song | Words | Music |
+|---|---|---|
+| 〈月亮代表我的心〉 | 孫儀 (Sun Yi) | 翁清溪 (Weng Ching-hsi) |
+| 〈我歌唱的理由有很多〉 | 金承志 (Jin Chengzhi) | 金承志 |
+| 〈西海情歌〉 | 靈妙天尊 and 濟公活佛 慈訓, devotional words sung to this tune | 刀郎 (Dao Lang) |
+
+### Where the words and notes come from
+
+- **〈我歌唱的理由有很多〉**: the tune follows the choir score, one voice at a time. Where the tenors carry the tune it is sung an octave
+  higher, in the range of this singer. The words were compared with the choir's own article on
+  [Sina](https://k.sina.cn/article_2609084213_v9b83773501900xxse.html) and [The Paper](https://www.thepaper.cn/newsDetail_forward_10422644).
+  The piano part, the opening bars and the interlude are new, and the last note is shorter than in the score.
+- **〈西海情歌〉**: the words are exactly those on [this page of teachings](https://taolibrary.com/audio/a200150.htm), character by
+  character, 靈妙天尊's first and 濟公活佛's second. The tune was compared in two number-notation sheets
+  ([one](https://www.jianpujia.com/jianpu/384344.html), [two](https://www.jianpujia.com/jianpu/317600.html)). 歸期莫要拖延 has six characters
+  for seven notes, so 拖 is sung on two. The piano part is new.
 
 | What | From | Licence |
 |---|---|---|
