@@ -9,7 +9,6 @@ import pyloudnorm
 import soundfile
 
 from karaoke import arrange, piano
-from karaoke.chiaki import finish, sing
 from karaoke.score import load, variant
 
 RATE = 44100
@@ -54,13 +53,7 @@ def pieces(audio, folder, stem, rate):
 
 def sung(song, name, home, voice, seed):
     speed, key = variant(name)
-    dry = Path(voice) / f"{name}.dry.wav"
-    if not dry.exists():
-        sing(song, speed, key, home, voice, seed)
-    wet = Path(voice) / f"{name}.wet.wav"
-    if not wet.exists():
-        finish(dry, home, wet, song.samples(speed, RATE))
-    return soundfile.read(wet, dtype="float32", always_2d=True)[0].T
+    return piano.render(arrange.guide(song, speed, key), song.samples(speed, RATE), wet=0.12)
 
 
 def make(song, name, home, voice, out, seed=1):
