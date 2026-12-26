@@ -10,6 +10,8 @@ const SIZES = {
 };
 const MOMENTS = { "1-count": 11.4, "2-first": 17.6, "3-moon": 37.2, "4-kiss": 67.6, "5-interlude": 124, "6-umbrellas": 157.5, "7-end": 210 };
 
+const EVIDENCE = { "laptop 2-first": "laptop-singing", "phone-portrait 3-moon": "phone-count-in" };
+
 const painted = (page, number, time) =>
   page.evaluate(
     ([index, at]) => {
@@ -153,6 +155,8 @@ for (const [name, viewport] of Object.entries(SIZES)) {
       await page.evaluate((at) => window.karaoke.player.seek(at), time);
       await page.waitForTimeout(250);
       await page.screenshot({ path: `test-results/shots/${name}-${moment}.png` });
+      const proof = EVIDENCE[`${name} ${moment}`];
+      if (proof) await page.screenshot({ path: `evidence/${proof}.jpg`, type: "jpeg", quality: 88 });
     }
     expect(await page.evaluate(faultsOnScreen)).toEqual([]);
     if (name.includes("portrait")) {

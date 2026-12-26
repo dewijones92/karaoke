@@ -5,7 +5,7 @@ export default defineConfig({
   timeout: 90_000,
   fullyParallel: true,
   workers: 2,
-  reporter: [["list"], ["json", { outputFile: "test-results/report.json" }]],
+  reporter: [["list"], ["junit", { outputFile: "reports/browser.xml" }]],
   use: {
     baseURL: "http://localhost:4173/karaoke/",
     channel: "chrome",

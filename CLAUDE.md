@@ -1,9 +1,13 @@
 # karaoke 🎤
 
-A static karaoke page, published at https://dewijones92.github.io/karaoke/. [`README.md`](README.md) says how to add a song, how it is
-built, and whose work is in it. This file holds what is easy to get wrong.
+**First read [how we work](https://github.com/dewijones92/semel-scriptum-ubique-valet/blob/main/working-rules.md)**, the rules
+all of Dewi's repositories share: building, testing, pull requests, evidence and reviews. To print it:
+`gh api -H 'Accept: application/vnd.github.raw' repos/dewijones92/semel-scriptum-ubique-valet/contents/working-rules.md`.
 
-## Rules
+This file holds only what is different or easy to get wrong here. The page is published at
+https://dewijones92.github.io/karaoke/. [`README.md`](README.md) says how to add a song, how it is built, and whose work is in it.
+
+## Rules of this repo
 
 - **This repository is public.** No names of people, email addresses, home folder paths, secrets or links to private files,
   in files, commits or pull requests. No scans of sheet music, no recordings and no photos made by somebody else.
@@ -22,7 +26,8 @@ built, and whose work is in it. This file holds what is easy to get wrong.
 - GitHub Actions builds, tests and lints. The full site is the `site` artifact of a run, frames of the film are in `frames`, and screenshots
   of the page are in `screens-*`. Look at them after any change to how things look.
 - The voice and the film are the slow parts and are cached. The voice is sung again when `song.json`, `chiaki.py` or `score.py` changes.
-- `Singing` (`sing.yml`) is started by hand. It compares SoulX-Singer with CHiAKi.
+- `Gate (lint, unit, singing, film, browser)` is the one check to require. It passes only when every other job of the build
+  did, however many songs there are.
 - A merge to `main` publishes to GitHub Pages.
 
 ## Paid for already

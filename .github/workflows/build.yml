@@ -9,6 +9,9 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 permissions:
   contents: read
+defaults:
+  run:
+    shell: bash
 env:
   OPENUTAU_VERSION: v1.4.0
   OPENUTAU_SHA256: cd8a89a7447ec4097170bf980ca96b4adccf3215c8e1e1298888cbd9f1cde3c8
@@ -20,7 +23,7 @@ jobs:
       tracks: ${{ steps.songs.outputs.tracks }}
       video: ${{ steps.songs.outputs.video }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - id: songs
         run: python3 -m karaoke.plan | tee -a "$GITHUB_OUTPUT"
 
@@ -28,17 +31,22 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with: { python-version: "3.12", cache: pip, cache-dependency-path: requirements*.txt }
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with: { node-version: 24, cache: npm }
       - run: pip install -r requirements.txt praat-parselmouth==0.4.6 pypinyin==0.55.0 ruff==0.14.5
       - run: npm ci
       - run: ruff check karaoke tests
       - run: npm run lint
-      - run: npm test
-      - run: python -m pytest -q tests/py
+      - run: mkdir -p reports && npm test
+      - run: python -m pytest -q tests/py --junitxml=reports/python.xml
+      - name: Keep the unit tests as evidence for the pull request
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        uses: dewijones92/semel-scriptum-ubique-valet/evidence@main
+        with:
+          reports: reports
 
   tracks:
     needs: plan
@@ -50,17 +58,17 @@ jobs:
       matrix:
         include: ${{ fromJSON(needs.plan.outputs.tracks) }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with: { python-version: "3.12", cache: pip, cache-dependency-path: requirements*.txt }
       - run: pip install -r requirements-measure.txt
       - run: sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends ffmpeg
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         id: voice
         with:
           path: build/voice
           key: "voice-${{ matrix.song }}-${{ matrix.variant }}-${{ env.OPENUTAU_VERSION }}-${{ hashFiles(format('songs/{0}/song.json', matrix.song), 'karaoke/chiaki.py', 'karaoke/score.py') }}"
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         if: steps.voice.outputs.cache-hit != 'true'
         id: openutau
         with: { path: openutau, key: "openutau-${{ env.OPENUTAU_VERSION }}" }
@@ -70,10 +78,13 @@ jobs:
           echo "$OPENUTAU_SHA256  ou.tar.gz" | sha256sum -c
           mkdir openutau && tar -xzf ou.tar.gz -C openutau
       - run: python -m karaoke.tracks --song "${{ matrix.song }}" --variant "${{ matrix.variant }}" --home openutau --voice build/voice --out "build/tracks/${{ matrix.song }}"
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with: { path: ~/.cache/karaoke-listeners, key: listeners-firered2-sensevoice }
-      - run: python -m karaoke.measure "build/voice/${{ matrix.variant }}.dry.wav" --song "${{ matrix.song }}" --variant "${{ matrix.variant }}" --hear --gate --out "build/tracks/${{ matrix.song }}/${{ matrix.variant }}.singing.json"
-      - uses: actions/upload-artifact@v4
+      - run: mkdir -p evidence && python -m karaoke.measure "build/voice/${{ matrix.variant }}.dry.wav" --song "${{ matrix.song }}" --variant "${{ matrix.variant }}" --hear --gate --out "build/tracks/${{ matrix.song }}/${{ matrix.variant }}.singing.json" | tee evidence/singing-in-tune.txt
+      - name: Keep the measurements as evidence for the pull request
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        uses: dewijones92/semel-scriptum-ubique-valet/evidence@main
+      - uses: actions/upload-artifact@v7
         if: always()
         with: { name: "tracks-${{ matrix.song }}-${{ matrix.variant }}", path: build/tracks, retention-days: 3 }
 
@@ -82,13 +93,13 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with: { python-version: "3.12", cache: pip, cache-dependency-path: requirements*.txt }
       - run: pip install -r requirements.txt
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with: { pattern: tracks-*, path: build/tracks, merge-multiple: true }
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with: { path: build/fonts/*.ttf, key: "fonts-${{ hashFiles('karaoke/site.py') }}" }
       - run: |
           for folder in build/tracks/*; do
@@ -100,7 +111,7 @@ jobs:
           done
           python -m karaoke.site --out dist --fonts build/fonts
           mv dist build/fonts/plain site/
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with: { name: site-without-video, path: site, include-hidden-files: true, retention-days: 3 }
 
   video:
@@ -112,13 +123,13 @@ jobs:
       matrix:
         include: ${{ fromJSON(needs.plan.outputs.video) }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with: { node-version: 24, cache: npm }
       - run: npm ci
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with: { name: site-without-video, path: site }
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         id: film
         with:
           path: film
@@ -128,7 +139,7 @@ jobs:
           sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends ffmpeg
           mkdir -p "film/${{ matrix.song }}"
           node video/render.mjs --song "${{ matrix.song }}" --site site/dist --fonts site/plain --part "${{ matrix.part }}/${{ matrix.of }}" --out "film/${{ matrix.song }}/part-${{ matrix.part }}.mp4"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with: { name: "film-${{ matrix.song }}-${{ matrix.part }}", path: film, retention-days: 3 }
 
   finish:
@@ -136,14 +147,14 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with: { python-version: "3.12", cache: pip, cache-dependency-path: requirements*.txt }
       - run: pip install -r requirements.txt
       - run: sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends ffmpeg
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with: { name: site-without-video, path: site }
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with: { pattern: film-*, path: film, merge-multiple: true }
       - run: |
           for folder in film/*; do
@@ -161,9 +172,16 @@ jobs:
           done
           python -m karaoke.site --out site/dist --describe-only
           python -m karaoke.weigh site/dist
-      - uses: actions/upload-artifact@v4
+          mkdir -p evidence
+          for folder in frames/*; do
+            cp "$(ls "$folder"/vocals-*.jpg | sort -V | sed -n 2p)" "evidence/film-$(basename "$folder").jpg"
+          done
+      - name: Keep a frame of the film as evidence for the pull request
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        uses: dewijones92/semel-scriptum-ubique-valet/evidence@main
+      - uses: actions/upload-artifact@v7
         with: { name: site, path: site/dist, include-hidden-files: true, retention-days: 14 }
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with: { name: frames, path: frames, retention-days: 7 }
 
   browser:
@@ -175,21 +193,39 @@ jobs:
       matrix:
         half: [1, 2]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with: { node-version: 24, cache: npm }
       - run: npm ci
       - run: sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends fonts-noto-color-emoji
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with: { name: site, path: dist }
       - run: npx playwright test --shard "${{ matrix.half }}/2"
-      - uses: actions/upload-artifact@v4
+      - name: Keep the tests and pictures as evidence for the pull request
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        uses: dewijones92/semel-scriptum-ubique-valet/evidence@main
+        with:
+          reports: reports
+      - uses: actions/upload-artifact@v7
         if: always()
         with: { name: "screens-${{ matrix.half }}", path: test-results, retention-days: 7 }
 
+  gate:
+    name: Gate (lint, unit, singing, film, browser)
+    needs: [plan, check, tracks, site, video, finish, browser]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          jq -r 'to_entries[] | "dewidebug \(.key): \(.value.result)"' <<< "$RESULTS"
+          jq -e 'all(.[]; .result == "success")' <<< "$RESULTS"
+
   publish:
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
-    needs: [check, finish, browser]
+    needs: gate
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -199,10 +235,10 @@ jobs:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with: { name: site, path: dist }
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
         with: { path: dist }
-      - uses: actions/deploy-pages@v4
+      - uses: actions/deploy-pages@v5
         id: deploy

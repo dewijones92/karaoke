@@ -25,7 +25,7 @@ def pitch_track(audio, rate):
     return track.xs(), track.selected_array["frequency"]
 
 
-def pitches(song, track, speed, key, window):
+def pitches(song, track, speed, key, window=None):
     times, hertz = track
     clock, rows = song.clock(speed), []
     for number, line in enumerate(song.lines):
@@ -50,7 +50,7 @@ def envelope(audio, rate):
     return 20 * np.log10(np.sqrt(np.maximum(np.diff(total), 0) / np.diff(edges)) + 1e-7)
 
 
-def onsets(song, audio, rate, track, speed, window):
+def onsets(song, audio, rate, track, speed, window=None):
     """Where the tone of each line begins after the breath before it, against the beat it should land on.
 
     A soft consonant such as q or sh comes before the beat and has no tone, so it is not counted."""
@@ -74,13 +74,12 @@ def onsets(song, audio, rate, track, speed, window):
     return out
 
 
-def words(song, audio, rate, speed, window):
+def words(song, audio, rate, speed):
     clock, rows, windows = song.clock(speed), [], []
     for number, line in enumerate(song.lines):
         start = clock(line["syllables"][0]["notes"][0].beat)
-        if inside(window, start, clock(line["release"])):
-            rows.append({"line": number, "want": "".join(s["char"] for s in line["syllables"]), "readings": [plain(s["pinyin"]) for s in line["syllables"]]})
-            windows.append((start - 0.2, clock(line["release"]) + 0.05))
+        rows.append({"line": number, "want": "".join(s["char"] for s in line["syllables"]), "readings": [plain(s["pinyin"]) for s in line["syllables"]]})
+        windows.append((start - 0.2, clock(line["release"]) + 0.05))
     written = listen(audio, rate, windows)
     for index, row in enumerate(rows):
         row["heard"] = {name: texts[index] for name, texts in written.items()}
@@ -100,12 +99,12 @@ def understood(rows):
     }
 
 
-def summary(song, audio, rate, speed, key, window=None, hear=False):
+def summary(song, audio, rate, speed, key, hear=False):
     track = pitch_track(audio, rate)
-    rows = pitches(song, track, speed, key, window)
+    rows = pitches(song, track, speed, key)
     known = np.array([r["cents"] for r in rows if r["cents"] is not None])
     close = known[np.abs(known) < 600]
-    starts = onsets(song, audio, rate, track, speed, window)
+    starts = onsets(song, audio, rate, track, speed)
     late = np.array([s["late"] for s in starts if s["late"] is not None])
     clock, loud = song.clock(speed), envelope(audio, rate)
     result = {
@@ -125,17 +124,16 @@ def summary(song, audio, rate, speed, key, window=None, hear=False):
         "worst": sorted((r for r in rows if r["cents"] is None or abs(r["cents"]) > 60), key=lambda r: -abs(r["cents"] or 9999))[:25],
         "entriesDetail": starts,
     }
-    if not window:
-        gaps, previous = [], 0.0
-        for line in song.lines:
-            start = clock(line["syllables"][0]["notes"][0].beat)
-            if start - previous > 3:
-                gaps.append((previous + 1.0, start - 0.5))
-            previous = clock(line["release"])
-        gaps.append((previous + 1.0, song.seconds(speed) - 0.1))
-        result["silentBars"] = [{"from": round(a, 1), "to": round(b, 1), "loudestDb": round(float(loud[int(a / STEP) : int(b / STEP)].max()), 1)} for a, b in gaps]
+    gaps, previous = [], 0.0
+    for line in song.lines:
+        start = clock(line["syllables"][0]["notes"][0].beat)
+        if start - previous > 3:
+            gaps.append((previous + 1.0, start - 0.5))
+        previous = clock(line["release"])
+    gaps.append((previous + 1.0, song.seconds(speed) - 0.1))
+    result["silentBars"] = [{"from": round(a, 1), "to": round(b, 1), "loudestDb": round(float(loud[int(a / STEP) : int(b / STEP)].max()), 1)} for a, b in gaps]
     if hear:
-        result["words"] = words(song, audio, rate, speed, window)
+        result["words"] = words(song, audio, rate, speed)
         result["understood"] = understood(result["words"])
     return result
 
@@ -162,18 +160,13 @@ if __name__ == "__main__":
     parser.add_argument("audio")
     parser.add_argument("--song", default="moon")
     parser.add_argument("--variant", default="normal+0")
-    parser.add_argument("--start", type=float, default=0, help="where in the song this file starts")
     parser.add_argument("--hear", action="store_true", help="ask the speech recognisers what they hear")
     parser.add_argument("--gate", action="store_true", help="fail when the singing is not good enough")
     parser.add_argument("--out", required=True)
     options = parser.parse_args()
     song, (speed, key) = load(options.song), variant(options.variant)
     audio, rate = soundfile.read(options.audio, dtype="float32", always_2d=True)
-    audio, window = audio.mean(axis=1), None
-    if options.start:
-        window = (options.start, options.start + len(audio) / rate)
-        audio = np.concatenate([np.zeros(round(options.start * rate), "float32"), audio])
-    result = summary(song, audio, rate, speed, key, window, options.hear)
+    result = summary(song, audio.mean(axis=1), rate, speed, key, hear=options.hear)
     result["faults"] = faults(result)
     Path(options.out).write_text(json.dumps(result, ensure_ascii=False, indent=1), "utf8")
     shown = {k: v for k, v in result.items() if k not in ("worst", "entriesDetail", "words")}

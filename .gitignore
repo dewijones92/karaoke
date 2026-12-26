@@ -3,5 +3,7 @@ __pycache__/
 build/
 dist/
 test-results/
+reports/
+evidence/
 playwright-report/
 .venv/
