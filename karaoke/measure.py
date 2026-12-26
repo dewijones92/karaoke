@@ -146,6 +146,7 @@ def faults(result):
         "more than 3% of notes without a clear pitch": result["notesWithoutPitch"] > 0.03 * notes,
         "more than 5% of notes over 80 cents off": result["wrongNotes"] > 0.05 * notes,
         "median pitch error over 20 cents": (result["medianAbsoluteCents"] or 999) > 20,
+        "a line that never starts": any(entry["late"] is None for entry in result["entriesDetail"]),
         "a line starting more than 150 ms from its beat": abs(result["worstEntryMs"] or 0) > 150,
         "clipping": result["clippedSamples"] > 0,
         "sound where the singer should be silent": any(gap["loudestDb"] > -45 for gap in result.get("silentBars", [])),

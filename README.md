@@ -71,7 +71,7 @@ recording here were made from scratch.
 | What | From | Licence |
 |---|---|---|
 | Code | this repository | [MIT](LICENSE), the code only |
-| Voice | **Vocal: CHiAKi (DiffSinger)**, 千亞紀, a synthetic voice its creator made from their own singing | [CHiAKi's terms](https://chiaki.ch/en/character/chiaki). Songs may be shared. Pretending to be the singer, and passing on the voicebank by itself, are not allowed. The voicebank is not in this repository. |
+| Voice | **Vocal: CHiAKi (DiffSinger)**, 千亞紀, a synthetic voice its creator built from their own voice, with recordings by their team | [CHiAKi's terms](https://chiaki.ch/en/character/chiaki). Songs made with it may be published, with this credit. Pretending to be the singer, and passing on the voicebank by itself, are not allowed. The voicebank is not in this repository. |
 | Singing program | [OpenUtau-chiaki](https://github.com/chiakich/OpenUtau-chiaki) | used in the build, not included |
 | Piano | [Salamander Grand Piano](https://sfzinstruments.github.io/pianos/salamander) by Alexander Holm, shortened and re-encoded | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) |
 | Letters | [Noto Sans TC and Noto Sans](https://fonts.google.com/noto), [Huninn 粉圓](https://github.com/justfont/Huninn) | [SIL Open Font License](https://openfontlicense.org) |

@@ -392,8 +392,13 @@ export class Stage {
       ctx.font = `400 ${size * 1.05}px ${ROUND}`;
       ctx.shadowColor = "rgba(255, 206, 120, 0.55)";
       ctx.shadowBlur = size * 0.35;
-      this.outlined(ctx, this.words.thanks, width / 2, height - lift - bottom - size * 0.9, size * 0.1, "#fff6dc");
+      const floor = height - lift - bottom;
+      this.outlined(ctx, this.words.thanks, width / 2, floor - size * 1.65, size * 0.1, "#fff6dc");
       ctx.shadowBlur = 0;
+      ctx.font = `400 ${size * 0.27}px ${ROUND}`;
+      [this.words.endVoice, this.words.endPiano].forEach((credit, index) => {
+        this.outlined(ctx, credit, width / 2, floor - size * (0.75 - index * 0.42), size * 0.05, "#ffe2a6");
+      });
     } else {
       ctx.textAlign = "left";
       ctx.font = `400 ${size * 0.62}px ${ROUND}`;

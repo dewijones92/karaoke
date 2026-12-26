@@ -162,7 +162,7 @@ jobs:
             for part in $(ls "$folder"/part-*.mp4 | sort -V); do echo "file '$(basename "$part")'" >> "$folder/list.txt"; done
             for mix in vocals karaoke; do
               film="site/dist/songs/$song/download/$song-$mix.mp4"
-              ffmpeg -hide_banner -loglevel error -y -f concat -safe 0 -i "$folder/list.txt" -i "site/mix/$song/$mix.flac" -map 0:v -map 1:a -c:v copy -c:a aac -b:a 224k -movflags +faststart -metadata title="$(python -m karaoke.plan --title "$song")" "$film"
+              ffmpeg -hide_banner -loglevel error -y -f concat -safe 0 -i "$folder/list.txt" -i "site/mix/$song/$mix.flac" -map 0:v -map 1:a -c:v copy -c:a aac -b:a 224k -movflags +faststart -metadata title="$(python -m karaoke.plan --title "$song")" -metadata artist="千亞紀 CHiAKi (DiffSinger)" -metadata comment="Vocal: CHiAKi (DiffSinger). Piano: Salamander Grand Piano, Alexander Holm, CC BY 3.0." "$film"
               mkdir -p "frames/$song"
               for at in $(python -m karaoke.plan --moments "$song"); do
                 ffmpeg -hide_banner -loglevel error -y -ss "$at" -i "$film" -frames:v 1 -q:v 3 "frames/$song/$mix-$at.jpg"
