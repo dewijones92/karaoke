@@ -17,6 +17,7 @@ export class Player {
     this.offset = 0;
     this.playing = false;
     this.loading = false;
+    this.resumeAfterLoad = false;
     this.pieces = new Map();
     this.stock = new Map();
     this.sources = new Map();
