@@ -16,6 +16,7 @@ RATE = 44100
 LOUDNESS = {"vocals": -18.0, "piano": -20.5, "guide": -21.0}
 GUIDE_SHARE = 0.5
 CEILING = 10 ** (-2 / 20)
+PIECE = {"seconds": 20, "overlap": 0.25}
 
 
 def level(audio, target):
@@ -44,6 +45,13 @@ def mp3(audio, path, rate, title=None):
     subprocess.run([*command, "-c:a", "libmp3lame", "-b:a", rate, str(path)], input=audio.T.astype("<f4").tobytes(), check=True)
 
 
+def pieces(audio, folder, stem, rate):
+    """Short files that overlap a little, so that a phone starts after the first one and never holds the whole song."""
+    total, step, lap = audio.shape[-1], PIECE["seconds"] * RATE, round(PIECE["overlap"] * RATE)
+    for index in range(-(-total // step)):
+        mp3(audio[..., max(0, index * step - lap) : (index + 1) * step + lap], Path(folder) / f"{stem}.{index}.mp3", rate)
+
+
 def sung(song, name, home, voice, seed):
     speed, key = variant(name)
     dry = Path(voice) / f"{name}.dry.wav"
@@ -68,10 +76,11 @@ def make(song, name, home, voice, out, seed=1):
         raise RuntimeError(f"{name}: tracks differ in length: {lengths}, expected {total}")
     tracks, trim = together(tracks)
     out = Path(out)
+    folder = out / "audio" / name
     if "vocals" in tracks:
-        mp3(tracks["vocals"].mean(axis=0), out / "audio" / f"{name}.vocals.mp3", "96k")
-    mp3(tracks["piano"], out / "audio" / f"{name}.piano.mp3", "160k")
-    mp3(tracks["guide"].mean(axis=0), out / "audio" / f"{name}.guide.mp3", "80k")
+        pieces(tracks["vocals"].mean(axis=0), folder, "vocals", "96k")
+    pieces(tracks["piano"], folder, "piano", "160k")
+    pieces(tracks["guide"].mean(axis=0), folder, "guide", "80k")
     facts = {"samples": total, "trimDb": round(20 * np.log10(trim), 2), "peaks": {track: round(float(np.abs(audio).max()), 3) for track, audio in tracks.items()}}
     if (speed, key) == ("normal", 0):
         title = song.data["title"]["zh"]
