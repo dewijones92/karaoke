@@ -19,7 +19,7 @@ function room() {
     addEventListener() {},
     createGain: () => node({ gain: knob() }),
     createBufferSource() {
-      const source = node({ stop() {}, start: (when, from, length) => started.push({ when, from, length, piece: source.buffer.piece, stem: source.buffer.stem }) });
+      const source = node({ stop() {}, start: (when, from, length) => started.push({ when, from, length, piece: source.buffer.piece, stem: source.buffer.stem, source }) });
       return source;
     },
     decodeAudioData: async (bytes) => JSON.parse(new TextDecoder().decode(bytes)),
@@ -27,22 +27,27 @@ function room() {
   return { context, started };
 }
 
-function setUp({ seconds = 50, fail = () => false, retries = [] } = {}) {
+function setUp({ seconds = 50, fail = () => false, retries = [], ...more } = {}) {
   const { context, started } = room();
   const asked = [];
   const troubles = [];
+  const wanted = [];
   const player = new Player({
     createContext: () => context,
     piece,
     retries,
-    onTrouble: (error) => troubles.push(error.message),
+    onTrouble: (error, toPlay) => {
+      troubles.push(error.message);
+      wanted.push(toPlay);
+    },
     fetchPiece: async (variant, stem, index) => {
       asked.push(`${variant} ${stem} ${index}`);
       if (fail(index)) throw new Error("no connection");
       return new TextEncoder().encode(JSON.stringify({ duration: player.span(index).length, piece: index, stem })).buffer;
     },
+    ...more,
   });
-  return { player, context, started, asked, troubles, seconds };
+  return { player, context, started, asked, troubles, wanted, seconds };
 }
 
 test("the pieces follow each other on one clock", async () => {
@@ -63,15 +68,17 @@ test("the pieces follow each other on one clock", async () => {
 });
 
 test("a long song never has more than four pieces ready", async () => {
-  const { player, context, seconds } = setUp({ seconds: 330 });
+  const { player, context, started, seconds } = setUp({ seconds: 330 });
+  const kept = () => new Set([...player.pieces.keys(), ...[...player.sources].filter(([, nodes]) => nodes.length).map(([index]) => index)]);
   await player.wake();
   await player.load("normal+0", seconds);
   await player.play();
   for (let time = 0; time < 300; time += 2) {
     context.currentTime = time;
+    for (const { when, length, source } of started) if (when + length <= time) source.onended?.();
     player.tick();
     await settle();
-    assert.ok(player.pieces.size <= 4);
+    assert.ok(kept().size <= 4, `${[...kept()]} at ${time}`);
     assert.ok(player.playing, `at ${time}`);
   }
 });
@@ -102,6 +109,34 @@ test("a short break in the connection is tried again without a word", async () =
   await player.wake();
   assert.equal(await player.load("normal+0", seconds), true);
   assert.deepEqual(troubles, []);
+});
+
+test("a connection that says nothing is given up, and a slow one is not", async () => {
+  const silent = setUp({ patience: 20, retries: [1], fetchPiece: () => new Promise(() => {}) });
+  await silent.player.wake();
+  assert.equal(await silent.player.load("normal+0", silent.seconds), false);
+  assert.deepEqual(silent.troubles, ["nothing came for 20 ms"]);
+  const slow = setUp({
+    patience: 200,
+    fetchPiece: async (_variant, _stem, _index, { alive }) => {
+      for (let part = 0; part < 8; part += 1) {
+        await new Promise((done) => setTimeout(done, 50));
+        alive();
+      }
+      return new TextEncoder().encode(JSON.stringify({ duration: 20.25 })).buffer;
+    },
+  });
+  await slow.player.wake();
+  assert.equal(await slow.player.load("normal+0", 20), true);
+});
+
+test("a failed load says whether somebody was waiting to sing", async () => {
+  const { player, wanted, seconds } = setUp({ fail: () => true });
+  await player.wake();
+  await player.load("normal+0", seconds);
+  await player.play();
+  await settle();
+  assert.deepEqual(wanted, [false, true]);
 });
 
 test("another key replaces a load that is still going on", async () => {

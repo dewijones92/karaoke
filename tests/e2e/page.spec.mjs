@@ -323,6 +323,20 @@ test("a failed track says so, and one press tries again", async ({ page }) => {
   await expect(page.locator("#status")).toBeHidden();
 });
 
+test("a song that waits stays quiet when the internet comes back", async ({ page }) => {
+  await open(page);
+  await startPlaying(page);
+  await page.locator("#play").click();
+  await page.route(/\.mp3$/, (route) => route.abort());
+  await page.locator("#key label", { has: page.locator('[value="high"]') }).click();
+  await expect(page.locator("#retry")).toBeVisible({ timeout: 20_000 });
+  await page.unroute(/\.mp3$/);
+  await page.evaluate(() => window.dispatchEvent(new Event("online")));
+  await expect.poll(() => page.evaluate(() => window.karaoke.player.ready)).toBe(true);
+  await expect(page.locator("#status")).toBeHidden();
+  await expect(page.locator("#play")).toHaveAttribute("data-state", "paused");
+});
+
 test("every download is there and plays", async ({ page }) => {
   await open(page);
   const seconds = await page.evaluate(() => window.karaoke.song.speeds.normal.seconds);

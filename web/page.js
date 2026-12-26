@@ -29,8 +29,18 @@ export const saved = {
 
 export const fetchOk = async (address, options) => {
   const answer = await fetch(address, options);
-  if (!answer.ok) throw new Error(`${address}: ${answer.status}`);
+  if (!answer.ok) throw Object.assign(new Error(`${address}: ${answer.status}`), { gone: answer.status === 404 });
   return answer;
+};
+
+export const fetchBytes = async (address, { signal, alive }) => {
+  const reader = (await fetchOk(address, { signal })).body.getReader();
+  const parts = [];
+  for (let part = await reader.read(); !part.done; part = await reader.read()) {
+    alive();
+    parts.push(part.value);
+  }
+  return new Blob(parts).arrayBuffer();
 };
 
 export const label = (language) => {

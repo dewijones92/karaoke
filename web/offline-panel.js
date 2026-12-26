@@ -1,9 +1,10 @@
-import { canKeep, forget, isKept, keep, olderCopies } from "./offline.js";
+import { canKeep, copiesOf, forget, isKept, keep, nameOf } from "./offline.js";
 import { $, log, megabytes } from "./page.js";
 import { STRINGS } from "./strings.js";
 
-export function offlinePanel(song, state) {
+export function offlinePanel(song, state, replaced) {
   let stage = "none";
+  let copies = [];
   let trouble = "";
   let share = 0;
   let stopper = null;
@@ -18,18 +19,21 @@ export function offlinePanel(song, state) {
     meter.hidden = !saving;
     meter.value = share;
     meter.setAttribute("aria-label", words().saving);
-    const button = $("#offline button");
+    const button = $("#offline-save");
     const size = megabytes(song.bytes);
     button.textContent = saving ? `${words().stop} (${Math.round(share * 100)}%)` : stage === "kept" ? words().remove : `${words().save} (${size})`;
+    $("#offline-remove").hidden = saving || stage === "kept" || !copies.length;
     document.documentElement.dataset.offline = stage;
   };
 
   const look = async () => {
-    stage = (await isKept(song)) ? "kept" : (await olderCopies(song)).length ? "old" : "none";
+    copies = await copiesOf(song);
+    stage = (await isKept(song)) ? "kept" : copies.some((name) => name !== nameOf(song)) ? "old" : "none";
     show();
   };
 
   const save = async () => {
+    let outdated = false;
     stopper = new AbortController();
     Object.assign(state, { saving: true });
     stage = "saving";
@@ -46,18 +50,24 @@ export function offlinePanel(song, state) {
     } catch (error) {
       if (!stopper.signal.aborted) trouble = error.full ? "noRoom" : "saveFailed";
       log("not saved", error.message);
+      outdated = Boolean(error.gone);
       stopper.abort();
     }
     state.saving = false;
     await look();
+    if (outdated) replaced();
   };
 
-  $("#offline button").addEventListener("click", async () => {
-    if (stage === "saving") return stopper.abort();
-    if (stage !== "kept") return save();
+  const remove = async () => {
     trouble = "";
     await forget(song);
     await look();
+  };
+
+  $("#offline-remove").addEventListener("click", remove);
+  $("#offline-save").addEventListener("click", () => {
+    if (stage === "saving") return stopper.abort();
+    return stage === "kept" ? remove() : save();
   });
   if (canKeep()) look();
   return show;

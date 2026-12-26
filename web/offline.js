@@ -6,9 +6,9 @@ const AT_ONCE = 4;
 const ROOM = 1.1;
 
 export const canKeep = () => "caches" in window && "serviceWorker" in navigator;
-const nameOf = (song) => `${PREFIX}${song.id}-${song.mark}`;
+export const nameOf = (song) => `${PREFIX}${song.id}-${song.mark}`;
 
-export const olderCopies = async (song) => (await caches.keys()).filter((name) => name.startsWith(`${PREFIX}${song.id}-`) && name !== nameOf(song));
+export const copiesOf = async (song) => (await caches.keys()).filter((name) => name.replace(/-[0-9a-f]+$/, "") === PREFIX + song.id);
 
 export async function isKept(song) {
   return canKeep() && Boolean(await caches.match(DONE, { cacheName: nameOf(song) }));
@@ -20,13 +20,14 @@ export const filesOf = (song) => [
 ];
 
 export async function forget(song) {
-  for (const name of [nameOf(song), ...(await olderCopies(song))]) await caches.delete(name);
+  for (const name of await copiesOf(song)) await caches.delete(name);
   log("removed the saved copy of", song.id);
 }
 
 const isFull = (error) => error.name === "QuotaExceededError";
 
 export async function keep(song, { signal, onProgress }) {
+  for (const name of await copiesOf(song)) if (name !== nameOf(song)) await caches.delete(name);
   const { quota = Infinity, usage = 0 } = (await navigator.storage?.estimate?.()) ?? {};
   const cache = await caches.open(nameOf(song));
   const files = filesOf(song);
@@ -60,6 +61,5 @@ export async function keep(song, { signal, onProgress }) {
     }
     throw error;
   }
-  for (const name of await olderCopies(song)) await caches.delete(name);
   log("saved", song.id);
 }

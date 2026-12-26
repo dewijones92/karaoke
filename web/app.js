@@ -1,6 +1,6 @@
 import { chooseSong } from "./list.js";
 import { offlinePanel } from "./offline-panel.js";
-import { $, clockText, fetchOk, label, log, make, megabytes, onLanguage, saved } from "./page.js";
+import { $, clockText, fetchBytes, fetchOk, label, log, make, megabytes, onLanguage, saved } from "./page.js";
 import { Player, sameBeat } from "./player.js";
 import { Stage } from "./stage.js";
 import { STRINGS } from "./strings.js";
@@ -48,14 +48,15 @@ async function main() {
   const variant = () => `${state.speed}${song.keys[state.key] >= 0 ? "+" : ""}${song.keys[state.key]}`;
   const player = new Player({
     createContext: () => new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 44100, latencyHint: "playback" }),
-    fetchPiece: async (name, stem, index) => (await fetchOk(song.tracks[name][stem][index])).arrayBuffer(),
+    fetchPiece: (name, stem, index, how) => fetchBytes(song.tracks[name][stem][index], how),
     piece: song.piece,
     stems: song.stems,
     onChange: () => refresh(),
-    onTrouble: (error) => {
+    onTrouble: (error, wanted) => {
       log("music failed", error.message);
-      state.trouble = true;
+      Object.assign(state, { trouble: true, wanted });
       refresh();
+      if (error.gone) replaced();
     },
   });
   song.stems.forEach((stem) => {
@@ -72,6 +73,13 @@ async function main() {
     const began = performance.now();
     log("loading", name);
     if (await player.load(name, table().seconds)) log("ready", name, "after", Math.round(performance.now() - began), "ms");
+  };
+
+  let lookForNewer = () => {};
+  const replaced = () => {
+    log("the files of this version are gone from the site");
+    state.outdated = true;
+    lookForNewer();
   };
 
   const begin = async () => {
@@ -240,6 +248,7 @@ async function main() {
     if (playing !== wasPlaying) {
       wasPlaying = playing;
       showBar();
+      if (state.outdated && !playing) lookForNewer();
     }
     keepAwake();
   }
@@ -306,7 +315,12 @@ async function main() {
     log("headphones or speaker changed, so the song waits");
     player.pause();
   });
-  window.addEventListener("online", () => state.trouble && begin());
+  window.addEventListener("online", () => {
+    if (!state.trouble) return;
+    if (state.wanted) return begin();
+    state.trouble = false;
+    loadMusic();
+  });
   document.addEventListener("fullscreenchange", fullChanged);
   document.addEventListener("webkitfullscreenchange", fullChanged);
   short.addEventListener("change", () => {
@@ -335,7 +349,7 @@ async function main() {
     requestAnimationFrame(frame);
   };
 
-  const showOffline = offlinePanel(song, state);
+  const showOffline = offlinePanel(song, state, replaced);
   onLanguage(state, () => {
     write();
     showOffline();
@@ -348,7 +362,7 @@ async function main() {
   frame();
   window.karaoke = { player, stage, state, song };
   document.documentElement.dataset.ready = "yes";
-  stayUpToDate(() => Boolean(player.context) || state.saving);
+  lookForNewer = stayUpToDate(() => state.saving || player.playing || (Boolean(player.context) && !state.outdated));
   const missing = [];
   for (const name of names.filter((each) => !images[each])) {
     try {

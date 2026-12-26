@@ -68,8 +68,8 @@ def seal(site):
         cards.append(seal_song(site, load(name)))
     (site / "songs" / "index.json").write_text(json.dumps({"songs": cards}, ensure_ascii=False), "utf8")
     files = page_files(site, cards)
-    page = {"version": digest(json.dumps(files, sort_keys=True).encode())[:12], "files": files}
     worker = site / "sw.js"
+    page = {"version": digest(json.dumps(files, sort_keys=True).encode(), worker.read_bytes())[:12], "files": files}
     worker.write_text(f"const PAGE = {json.dumps(page, ensure_ascii=False)};\n" + worker.read_text("utf8"), "utf8")
     print("dewidebug sealed", page["version"], len(files), "files for the page,", *(f"{card['id']} {card['mark']} {card['bytes'] / 1e6:.0f} MB" for card in cards))
 

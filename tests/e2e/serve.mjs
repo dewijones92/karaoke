@@ -13,6 +13,7 @@ export const serve = (root, { instead = () => null } = {}) =>
     const file = path.startsWith(PREFIX) ? normalize(path.slice(PREFIX.length) || "index.html") : null;
     const type = { "content-type": TYPES[extname(file ?? "")] ?? "application/octet-stream" };
     const other = file && instead(file);
+    if (other === false) return response.writeHead(404).end("gone");
     if (other) return response.writeHead(200, type).end(other);
     const found = file && !file.startsWith("..") ? await stat(join(root, file)).catch(() => null) : null;
     if (!found?.isFile()) return response.writeHead(404).end("not found");

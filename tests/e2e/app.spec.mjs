@@ -6,19 +6,36 @@ import { PREFIX, serve } from "./serve.mjs";
 
 const sha = (text) => createHash("sha256").update(text).digest("hex");
 
-function newerVersion() {
+const NEW_MARK = "abcdefabcdef";
+
+function newerVersion(change = () => ({})) {
   const words = readFileSync("dist/strings.js", "utf8").replace('page: "卡拉OK"', 'page: "新版卡拉OK"');
   const worker = readFileSync("dist/sw.js", "utf8");
   const [first] = worker.split("\n", 1);
   const page = JSON.parse(first.slice("const PAGE = ".length, -1));
   page.version = "0123456789ab";
   page.files["strings.js"] = sha(words);
-  return { "strings.js": words, "sw.js": worker.replace(first, () => `const PAGE = ${JSON.stringify(page)};`) };
+  const more = change(page);
+  return { ...more, "strings.js": words, "sw.js": worker.replace(first, () => `const PAGE = ${JSON.stringify(page)};`) };
+}
+
+function otherSong(page) {
+  const { mark } = JSON.parse(readFileSync("dist/songs/moon/song.json", "utf8"));
+  const names = ["songs/index.json", "songs/moon/song.json"];
+  const files = Object.fromEntries(names.map((name) => [name, readFileSync(`dist/${name}`, "utf8").replaceAll(mark, NEW_MARK)]));
+  page.files = Object.fromEntries(Object.entries(page.files).map(([name, digest]) => [name.replace(mark, NEW_MARK), files[name] ? sha(files[name]) : digest]));
+  return { ...files, moved: { from: `songs/moon/${mark}/`, to: `songs/moon/${NEW_MARK}/` } };
 }
 
 const site = async (use) => {
   const changed = {};
-  const server = serve("dist", { instead: (file) => changed[file] });
+  const instead = (file) => {
+    const { moved } = changed;
+    if (moved && file.startsWith(moved.from)) return false;
+    if (moved && file.startsWith(moved.to)) return readFileSync(`dist/${file.replace(moved.to, moved.from)}`);
+    return changed[file];
+  };
+  const server = serve("dist", { instead });
   await new Promise((done) => server.listen(0, done));
   const stop = () =>
     new Promise((done) => {
@@ -61,7 +78,7 @@ it("a saved song can be sung without internet in every key and speed, and remove
   await ready(page);
   await installed(page);
   await page.evaluate(() => caches.open("another-app"));
-  const button = page.locator("#offline button");
+  const button = page.locator("#offline-save");
   await expect(button).toContainText("MB");
   await button.click();
   await expect(page.locator("#offline progress")).toBeVisible();
@@ -96,7 +113,7 @@ it("saving stops when asked and goes on from there", async ({ page, site: { addr
   test.setTimeout(180_000);
   await page.goto(`${address}?song=moon`);
   await ready(page);
-  const button = page.locator("#offline button");
+  const button = page.locator("#offline-save");
   const files = () =>
     page.evaluate(async () => {
       const name = (await caches.keys()).find((each) => each.startsWith("karaoke-song-moon"));
@@ -121,7 +138,7 @@ it("a full device gets a kind message and no half song", async ({ page, site: { 
   });
   await page.goto(`${address}?song=moon`);
   await ready(page);
-  await page.locator("#offline button").click();
+  await page.locator("#offline-save").click();
   await expect(page.locator("#offline p")).toContainText("空間不夠");
   await page.evaluate(() => {
     window.quota = 1e12;
@@ -133,7 +150,7 @@ it("a full device gets a kind message and no half song", async ({ page, site: { 
       return put.apply(this, parts);
     };
   });
-  await page.locator("#offline button").click();
+  await page.locator("#offline-save").click();
   await expect(page.locator("#offline p")).toContainText("空間不夠");
   await expect.poll(async () => (await cacheNames(page)).filter((name) => name.startsWith("karaoke-song-"))).toEqual([]);
   await startPlaying(page);
@@ -175,6 +192,41 @@ it("a new version never interrupts a song", async ({ page, site: { address, publ
   await expect(page).toHaveTitle("新版卡拉OK", { timeout: 20_000 });
 });
 
+it("a song that was replaced while the page was open comes by itself, and can be sung", async ({ page, site: { address, publish } }) => {
+  await page.goto(`${address}?song=moon`);
+  await ready(page);
+  await installed(page);
+  publish(newerVersion(otherSong));
+  await page.locator("#start").click();
+  await expect(page).toHaveTitle("月亮代表我的心｜新版卡拉OK", { timeout: 30_000 });
+  await ready(page);
+  expect(await page.evaluate(() => window.karaoke.song.mark)).toBe(NEW_MARK);
+  await startPlaying(page);
+});
+
+it("half a song and an old copy can be removed", async ({ page, site: { address } }) => {
+  const songs = async () => (await cacheNames(page)).filter((name) => name.startsWith("karaoke-song-"));
+  await page.goto(`${address}?song=moon`);
+  await ready(page);
+  await expect(page.locator("#offline-remove")).toBeHidden();
+  await page.locator("#offline-save").click();
+  await expect.poll(async () => (await songs()).length).toBe(1);
+  await page.locator("#offline-save").click();
+  await expect(page.locator("html")).toHaveAttribute("data-offline", "none");
+  await page.locator("#offline-remove").click();
+  await expect(page.locator("#offline-remove")).toBeHidden();
+  expect(await songs()).toEqual([]);
+  await page.evaluate(async () => {
+    for (const name of ["karaoke-song-moon-0123456789ab", "karaoke-song-moon-river-0123456789ab"]) await (await caches.open(name)).put("saved-completely", new Response("yes"));
+  });
+  await page.reload();
+  await ready(page);
+  await expect(page.locator("html")).toHaveAttribute("data-offline", "old");
+  await page.locator("#offline-remove").click();
+  await expect(page.locator("html")).toHaveAttribute("data-offline", "none");
+  expect(await songs()).toEqual(["karaoke-song-moon-river-0123456789ab"]);
+});
+
 it("the app can be installed, opens on the list and keeps to its own folder", async ({ page, context, site: { address } }) => {
   await page.goto(`${address}?song=moon`);
   await ready(page);
@@ -189,11 +241,12 @@ it("the app can be installed, opens on the list and keeps to its own folder", as
       sizes.push([icon.sizes, `${image.naturalWidth}x${image.naturalHeight}`]);
     }
     const { scope } = await navigator.serviceWorker.getRegistration();
-    return { manifest, sizes, scope, start: new URL(manifest.start_url, link).href };
+    return { manifest, sizes, scope, start: new URL(manifest.start_url, link).href, id: new URL(manifest.id, new URL(manifest.start_url, link).origin).href };
   });
   for (const [promised, real] of facts.sizes) expect(real).toBe(promised);
   expect(facts.scope).toBe(address);
   expect(facts.start).toBe(`${address}?songs`);
+  expect(facts.id).toBe(address);
   expect(facts.manifest.name).toBe("卡拉OK");
   const session = await context.newCDPSession(page);
   const { installabilityErrors } = await session.send("Page.getInstallabilityErrors");

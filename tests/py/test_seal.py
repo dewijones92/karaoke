@@ -19,10 +19,10 @@ def test_the_name_of_a_song_folder_changes_with_its_content(tmp_path, monkeypatc
     monkeypatch.setattr(seal, "shrink", lambda folder: None)
     monkeypatch.setattr(seal, "songs", lambda: ["moon"])
 
-    def site(name, sound):
+    def site(name, sound, worker="worker"):
         root = tmp_path / name
         for path, content in {
-            "sw.js": "worker", "index.html": "page", "version.json": "{}", "songs/moon/download/moon.mp4": "film",
+            "sw.js": worker, "index.html": "page", "version.json": "{}", "songs/moon/download/moon.mp4": "film",
             "songs/moon/audio/normal+0/piano.0.mp3": sound, **{f"songs/moon/audio/normal+0/guide.{n}.mp3": str(n) for n in range(12)}, "songs/moon/pictures/lake.webp": "lake",
             "songs/moon/song.json": json.dumps({"title": {"zh": "x"}, "pictures": {"lake": {}}, "downloads": [{"file": "moon.mp4"}], "speeds": {"normal": {"seconds": 3, "pictures": [{"picture": "lake"}]}}}),
         }.items():
@@ -39,5 +39,9 @@ def test_the_name_of_a_song_folder_changes_with_its_content(tmp_path, monkeypatc
     assert (root / one["downloads"][0]["address"]).read_text("utf8") == "film"
     [card] = json.loads((root / "songs/index.json").read_text("utf8"))["songs"]
     assert card["data"] == "songs/moon/song.json"
-    page = json.loads((root / "sw.js").read_text("utf8").splitlines()[0].removeprefix("const PAGE = ").removesuffix(";"))
+    def page_of(root):
+        return json.loads((root / "sw.js").read_text("utf8").splitlines()[0].removeprefix("const PAGE = ").removesuffix(";"))
+
+    page = page_of(root)
+    assert page["version"] == page_of(tmp_path / "same")["version"] != page_of(site("another", "a", "other worker")[0])["version"]
     assert set(page["files"]) == {"index.html", "songs/index.json", "songs/moon/song.json", one["pictures"]["lake"]["address"]}

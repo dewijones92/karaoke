@@ -5,12 +5,13 @@ const CROSS = 0.005;
 const AHEAD = 2;
 const NEAR_END = 2;
 const RETRIES = [400, 1500];
+const LONGEST_SILENCE = 10_000;
 
 const wait = (time) => new Promise((done) => setTimeout(done, time));
 
 export class Player {
-  constructor({ createContext, fetchPiece, piece, stems = STEMS, onChange = () => {}, onTrouble = () => {}, retries = RETRIES }) {
-    Object.assign(this, { createContext, fetchPiece, piece, stems, onChange, onTrouble, retries });
+  constructor({ createContext, fetchPiece, piece, stems = STEMS, onChange = () => {}, onTrouble = () => {}, retries = RETRIES, patience = LONGEST_SILENCE }) {
+    Object.assign(this, { createContext, fetchPiece, piece, stems, onChange, onTrouble, retries, patience });
     this.volumes = { vocals: 1, piano: 1, guide: 0.5 };
     this.muted = { vocals: false, piano: false, guide: false };
     this.offset = 0;
@@ -87,10 +88,32 @@ export class Player {
     return this.needed(this.offset).every((index) => this.has(index));
   }
 
+  async fetchOnce(variant, stem, index) {
+    const stopper = new AbortController();
+    let timer;
+    let giveUp;
+    const silence = new Promise((_, fail) => {
+      giveUp = () => {
+        stopper.abort();
+        fail(new Error(`nothing came for ${this.patience} ms`));
+      };
+    });
+    const alive = () => {
+      clearTimeout(timer);
+      timer = setTimeout(giveUp, this.patience);
+    };
+    alive();
+    try {
+      return await Promise.race([this.fetchPiece(variant, stem, index, { signal: stopper.signal, alive }), silence]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
   async fetchAgain(variant, stem, index, still) {
     for (let attempt = 0; ; attempt += 1) {
       try {
-        return await this.fetchPiece(variant, stem, index);
+        return await this.fetchOnce(variant, stem, index);
       } catch (error) {
         if (!still() || attempt >= this.retries.length) throw error;
         await wait(this.retries[attempt]);
@@ -183,10 +206,11 @@ export class Player {
       return true;
     } catch (error) {
       if (mine !== this.token) return false;
+      const wanted = this.resumeAfterLoad;
       this.loading = false;
       this.resumeAfterLoad = false;
       this.onChange();
-      this.onTrouble(error);
+      this.onTrouble(error, wanted);
       return false;
     }
   }
@@ -224,8 +248,18 @@ export class Player {
       source.start(when, begin - from + tracks[stem].skip, end - begin);
       return { source, edge };
     });
-    nodes[0].source.onended = () => this.playing && this.fill();
+    nodes[0].source.onended = () => this.pieceEnded(index);
     this.sources.set(index, nodes);
+  }
+
+  pieceEnded(index) {
+    if (!this.playing) return;
+    for (const { source, edge } of this.sources.get(index)) {
+      source.disconnect();
+      edge.disconnect();
+    }
+    this.sources.set(index, []);
+    this.fill();
   }
 
   start() {
