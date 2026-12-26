@@ -43,7 +43,7 @@ https://dewijones92.github.io/karaoke/. [`README.md`](README.md) says how to add
   line at a time, and believe a mistake only when two of them make it.
 - **Moving a mouse shows the full-screen controls, and then the click arrives.** A click that toggles would hide them again at once. A click
   within 0.6 s of showing them does nothing more.
-- **The singer never sings a song the same way twice**, also with the same seed. One take in about ten has a line that neither listener
+- **The singer never sings a song the same way twice**, also with the same seed. Now and then a take has a line that neither listener
   understands. The build measures every take by the same limits and sings again. Do not loosen a limit for a bad take.
 - **Count-in dots belong to the next line while the last one is still sung.** Above the lower line they covered the upper one. They
   stand to its left on a wide screen, and a phone held upright has a wider gap between the lines for them.
