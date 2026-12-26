@@ -11,7 +11,7 @@
 <!-- What is true now, one line each, for CI to prove. The cheapest proof that would catch the mistake is enough. Or one line: No evidence needed: the reason.
 - voice-off-only (test "the voice switch silences the voice"): what should be true
 - laptop-singing (screenshot): what should be on the screen. The id is the name of the picture: a line of EVIDENCE in tests/e2e/page.spec.mjs makes it.
-- singing-in-tune (log): what the measurements of every speed and key should say. The tracks job writes it.
+- singing-in-tune (log): what the measurements of every speed and key should say. The tracks jobs measure, and the site job puts it all in one file.
 -->
 
 ## Checklist
