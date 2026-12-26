@@ -18,6 +18,10 @@ https://dewijones92.github.io/karaoke/. [`README.md`](README.md) says how to add
 - **One stage.** `web/stage.js` draws both the page and the film. Do not draw lyrics anywhere else.
 - **A new voice needs written permission** from the person who sang it, covering songs shared in public. A famous singer, or a voice
   cut out of a record, never.
+- **Never mix two versions.** The sound and pictures of a song are in a folder named after their content, and `sw.js` stores a page
+  only when every file has the promised checksum. A new version takes over between songs, never during one.
+- **Other apps share the address** `dewijones92.github.io`, and so its storage. Every cache is called `karaoke-…`, every saved setting
+  `karaoke.…`, and the service worker is registered for `/karaoke/` only. Never clear what has another name.
 - **No donate button, no analytics, no request to another site.** The page stays `noindex`. A test fails on any outside request.
 - **Words on the page live in `web/strings.js`**, in Traditional Chinese as used in Taiwan, and in English.
 
@@ -38,6 +42,9 @@ https://dewijones92.github.io/karaoke/. [`README.md`](README.md) says how to add
 
 ## Paid for already
 
+- **Words that move over silence** are worse than a pause. The player's clock runs on when a piece of sound is missing, so `tick` stops
+  where the sound stopped.
+- **`page.route` does not see what a service worker fetches.** Every browser test but `app.spec.mjs` blocks service workers.
 - **Browsers differ on the silence at the start of an MP3.** Some cut it off, some keep it. `paddingOf` in `web/player.js` looks at the
   length the browser decoded and skips it only when it is there. All tracks are encoded the same way, so they agree either way.
 - **iPhones ignore `audio.volume`.** Every slider is a Web Audio gain, and sound starts from a tap.

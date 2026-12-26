@@ -10,6 +10,7 @@ the tune are separate tracks, mixed live, so anyone can turn the singer down and
 - 🔴 Dots that count you in, pinyin over every character, and a colour sweep that follows every note
 - 🎶 A list of songs with a big picture, the title and the length of each one
 - ⬇️ The song as MP4 and MP3, with and without the singer
+- 📲 Goes on the home screen like an app, and a saved song can be sung without internet
 - 📺 Works on a phone, a laptop and a TV, with no accounts, no tracking and nothing loaded from anywhere else
 
 ## Add a song
@@ -58,6 +59,9 @@ songs/<id>/song.json ── karaoke/score.py ──► one timing table ──�
 | Piano and guide | `karaoke/arrange.py` writes the notes from the chords, `karaoke/piano.py` plays them on recorded piano strings |
 | Levels, MP3 | `karaoke/tracks.py`: every track of one speed and key has the same number of samples |
 | Page | `web/`: plain HTML, CSS and JavaScript, no framework |
+| Pieces | `karaoke/tracks.py` cuts every track into 20-second files that overlap by a quarter of a second. `web/player.js` puts them on one clock, so a phone starts after the first one and holds at most four |
+| Without internet | `web/sw.js` keeps the page, `web/offline.js` keeps a whole song when somebody taps the button |
+| Lasting names | `karaoke/seal.py`, the last step: every song's sound and pictures go into a folder named after their content |
 | Video | `video/render.mjs` draws with the page's own `web/stage.js`, so the film and the page cannot drift apart |
 
 Everything runs in GitHub Actions (`.github/workflows/build.yml`). A merge to `main` publishes the page.
@@ -72,6 +76,10 @@ Everything runs in GitHub Actions (`.github/workflows/build.yml`). A merge to `m
   speed, that the singer can be silenced alone, that the colour is where the voice is, that every download plays, and
   that nothing overlaps on a phone, a laptop or a TV.
 
+- **Phones** (`tests/e2e/phone.spec.mjs`): two Android sizes in Chrome, and two iPhones and an iPad in WebKit, with touch, upright and sideways.
+  WebKit on a build machine is not a real iPhone. Real sound, the lock screen and a phone call can only be tried on one.
+- **Without internet** (`tests/e2e/app.spec.mjs`): the build switches the server off and opens the page and a saved song. It also publishes
+  a newer version in the middle of a visit and of a song.
 - **The published page** (`tests/e2e/live.spec.mjs`): the browser job runs this against the new site, and after a merge it runs again
   against the real address: every song starts, the singer can be switched off, and the four downloads answer with the right size.
   Its pictures are in the `live` artifact.
