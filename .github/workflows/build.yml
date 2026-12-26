@@ -1,0 +1,251 @@
+name: Karaoke
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+env:
+  OPENUTAU_VERSION: v1.4.0
+  OPENUTAU_SHA256: cd8a89a7447ec4097170bf980ca96b4adccf3215c8e1e1298888cbd9f1cde3c8
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      tracks: ${{ steps.songs.outputs.tracks }}
+      video: ${{ steps.songs.outputs.video }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: songs
+        run: python3 -m karaoke.plan | tee -a "$GITHUB_OUTPUT"
+
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with: { python-version: "3.12", cache: pip, cache-dependency-path: requirements*.txt }
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm }
+      - run: pip install -r requirements.txt praat-parselmouth==0.4.6 pypinyin==0.55.0 ruff==0.14.5
+      - run: npm ci
+      - run: ruff check karaoke tests
+      - run: npm run lint
+      - run: mkdir -p reports && npm test
+      - run: python -m pytest -q tests/py --junitxml=reports/python.xml
+      - name: Keep the unit tests as evidence for the pull request
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        uses: dewijones92/semel-scriptum-ubique-valet/evidence@main
+        with:
+          reports: reports
+
+  tracks:
+    needs: plan
+    name: "tracks (${{ matrix.song }}, ${{ matrix.variant }})"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.tracks) }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with: { python-version: "3.12", cache: pip, cache-dependency-path: requirements*.txt }
+      - run: pip install -r requirements-measure.txt
+      - run: sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends ffmpeg
+      - uses: actions/cache@v6
+        with:
+          path: build/voice
+          key: "voice-${{ matrix.song }}-${{ matrix.variant }}-${{ env.OPENUTAU_VERSION }}-${{ hashFiles(format('songs/{0}/song.json', matrix.song), 'karaoke/chiaki.py', 'karaoke/score.py') }}"
+      - uses: actions/cache@v6
+        id: openutau
+        with: { path: openutau, key: "openutau-${{ env.OPENUTAU_VERSION }}" }
+      - if: steps.openutau.outputs.cache-hit != 'true'
+        run: |
+          curl -fsSL -o ou.tar.gz "https://github.com/chiakich/OpenUtau-chiaki/releases/download/$OPENUTAU_VERSION/OpenUtau-Chiaki-cli-linux-x64.tar.gz"
+          echo "$OPENUTAU_SHA256  ou.tar.gz" | sha256sum -c
+          mkdir openutau && tar -xzf ou.tar.gz -C openutau
+      - uses: actions/cache@v6
+        with: { path: ~/.cache/karaoke-listeners, key: listeners-firered2-sensevoice }
+      - name: Sing, and sing again when a take is not good enough
+        env: { SONG: "${{ matrix.song }}", VARIANT: "${{ matrix.variant }}" }
+        run: |
+          mkdir -p evidence
+          for take in 1 2 3; do
+            python -m karaoke.tracks --song "$SONG" --variant "$VARIANT" --home openutau --voice build/voice --out "build/tracks/$SONG" --seed "$take"
+            if python -m karaoke.measure "build/voice/$VARIANT.dry.wav" --song "$SONG" --variant "$VARIANT" --hear --gate --out "build/tracks/$SONG/$VARIANT.singing.json" | tee evidence/singing-in-tune.txt; then exit 0; fi
+            echo "dewidebug take $take of $VARIANT was not good enough"
+            rm -f "build/voice/$VARIANT".*
+          done
+          exit 1
+      - name: Keep the measurements as evidence for the pull request
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        uses: dewijones92/semel-scriptum-ubique-valet/evidence@main
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: "tracks-${{ matrix.song }}-${{ matrix.variant }}", path: build/tracks, retention-days: 3 }
+
+  site:
+    needs: tracks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with: { python-version: "3.12", cache: pip, cache-dependency-path: requirements*.txt }
+      - run: pip install -r requirements.txt
+      - uses: actions/download-artifact@v8
+        with: { pattern: tracks-*, path: build/tracks, merge-multiple: true }
+      - uses: actions/cache@v6
+        with: { path: build/fonts/*.ttf, key: "fonts-${{ hashFiles('karaoke/site.py') }}" }
+      - run: |
+          for folder in build/tracks/*; do
+            song=$(basename "$folder")
+            mkdir -p "dist/songs/$song" "site/mix/$song"
+            mv "$folder/audio" "$folder/download" "dist/songs/$song/"
+            mv "$folder"/*.flac "site/mix/$song/"
+            cat "$folder"/*.facts.json
+          done
+          python -m karaoke.site --out dist --fonts build/fonts
+          mv dist build/fonts/plain site/
+      - uses: actions/upload-artifact@v7
+        with: { name: site-without-video, path: site, include-hidden-files: true, retention-days: 3 }
+
+  video:
+    needs: [plan, site]
+    name: "video (${{ matrix.song }}, ${{ matrix.part }})"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.video) }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - uses: actions/download-artifact@v8
+        with: { name: site-without-video, path: site }
+      - uses: actions/cache@v6
+        id: film
+        with:
+          path: film
+          key: "film-${{ matrix.song }}-${{ matrix.part }}-of-${{ matrix.of }}-${{ hashFiles(format('songs/{0}/**', matrix.song), 'web/stage.js', 'web/strings.js', 'video/render.mjs', 'karaoke/score.py', 'karaoke/site.py', 'package-lock.json') }}"
+      - if: steps.film.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends ffmpeg
+          mkdir -p "film/${{ matrix.song }}"
+          node video/render.mjs --song "${{ matrix.song }}" --site site/dist --fonts site/plain --part "${{ matrix.part }}/${{ matrix.of }}" --out "film/${{ matrix.song }}/part-${{ matrix.part }}.mp4"
+      - uses: actions/upload-artifact@v7
+        with: { name: "film-${{ matrix.song }}-${{ matrix.part }}", path: film, retention-days: 3 }
+
+  finish:
+    needs: [site, video]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with: { python-version: "3.12", cache: pip, cache-dependency-path: requirements*.txt }
+      - run: pip install -r requirements.txt
+      - run: sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends ffmpeg
+      - uses: actions/download-artifact@v8
+        with: { name: site-without-video, path: site }
+      - uses: actions/download-artifact@v8
+        with: { pattern: film-*, path: film, merge-multiple: true }
+      - run: |
+          for folder in film/*; do
+            song=$(basename "$folder")
+            for part in $(ls "$folder"/part-*.mp4 | sort -V); do echo "file '$(basename "$part")'" >> "$folder/list.txt"; done
+            for mix in vocals karaoke; do
+              film="site/dist/songs/$song/download/$song-$mix.mp4"
+              ffmpeg -hide_banner -loglevel error -y -f concat -safe 0 -i "$folder/list.txt" -i "site/mix/$song/$mix.flac" -map 0:v -map 1:a -c:v copy -c:a aac -b:a 224k -movflags +faststart -metadata title="$(python -m karaoke.plan --title "$song")" -metadata artist="千亞紀 CHiAKi (DiffSinger)" -metadata comment="Vocal: CHiAKi (DiffSinger). Piano: Salamander Grand Piano, Alexander Holm, CC BY 3.0." "$film"
+              mkdir -p "frames/$song"
+              for at in $(python -m karaoke.plan --moments "$song"); do
+                ffmpeg -hide_banner -loglevel error -y -ss "$at" -i "$film" -frames:v 1 -q:v 3 "frames/$song/$mix-$at.jpg"
+              done
+              ffprobe -v error -show_entries stream=codec_name,width,height,nb_frames,duration -of compact "$film"
+            done
+          done
+          python -m karaoke.site --out site/dist --describe-only
+          python -m karaoke.weigh site/dist
+          mkdir -p evidence
+          for folder in frames/*; do
+            cp "$(ls "$folder"/vocals-*.jpg | sort -V | sed -n 2p)" "evidence/film-$(basename "$folder").jpg"
+          done
+      - name: Keep a frame of the film as evidence for the pull request
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        uses: dewijones92/semel-scriptum-ubique-valet/evidence@main
+      - uses: actions/upload-artifact@v7
+        with: { name: site, path: site/dist, include-hidden-files: true, retention-days: 14 }
+      - uses: actions/upload-artifact@v7
+        with: { name: frames, path: frames, retention-days: 7 }
+
+  browser:
+    needs: finish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        half: [1, 2]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends fonts-noto-color-emoji
+      - uses: actions/download-artifact@v8
+        with: { name: site, path: dist }
+      - run: npx playwright test --shard "${{ matrix.half }}/2"
+      - name: Keep the tests and pictures as evidence for the pull request
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        uses: dewijones92/semel-scriptum-ubique-valet/evidence@main
+        with:
+          reports: reports
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: "screens-${{ matrix.half }}", path: test-results, retention-days: 7 }
+
+  gate:
+    name: Gate (lint, unit, singing, film, browser)
+    needs: [plan, check, tracks, site, video, finish, browser]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          jq -r 'to_entries[] | "dewidebug \(.key): \(.value.result)"' <<< "$RESULTS"
+          jq -e 'all(.[]; .result == "success")' <<< "$RESULTS"
+
+  publish:
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    needs: gate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with: { name: site, path: dist }
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
+        with: { path: dist }
+      - uses: actions/deploy-pages@v5
+        id: deploy
