@@ -24,7 +24,7 @@ A song is a folder. The code and the workflow find it by themselves.
 | In `song.json` | What it means |
 |---|---|
 | `added` | The day it was added, `2026-12-26`. The page opens with the oldest song. |
-| `listenersKnowIt` | `false` for words that the speech recognisers cannot know from memory. They then may miss 38.2% of the syllables instead of 10%. See `CLAUDE.md`. |
+| `listenersKnowIt` | `false` for words that the speech recognisers cannot know from memory. Every line must still sound most like its own words, but the count of missed syllables no longer stops the build. See `CLAUDE.md`. |
 | `tonic` | Where "1" is, in semitones above C. |
 | `tempo.speeds` | Beats per minute for each speed. `ease` slows the ending down, after the last sung note: the singer keeps one tempo. |
 | `keys` | Semitones up or down for each key button. |

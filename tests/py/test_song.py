@@ -7,8 +7,8 @@ import pytest
 from karaoke import arrange, piano, tracks
 from karaoke.chords import bass, chord
 from karaoke.chiaki import project
-from karaoke.listen import recognised
-from karaoke.measure import envelope, faults, onsets, pitch_track, pitches, understood, word_limit
+from karaoke.listen import alike, recognised
+from karaoke.measure import envelope, faults, likeness, onsets, pitch_track, pitches, understood
 from karaoke.plan import jobs, moments, voice_key
 from karaoke.score import Song, degree_to_midi, load, parse_bar, plain, tone
 from karaoke.site import on_the_list, songs
@@ -190,20 +190,31 @@ def test_comparing_what_was_heard():
     assert understood([row])["missedByAll"] == 0.25
 
 
-def test_the_word_limit_is_strict_unless_the_words_are_unknown(tmp_path, moon):
-    data = json.loads((moon.folder / "song.json").read_text("utf8"))
-    data["listenersKnowIt"] = False
-    (tmp_path / "song.json").write_text(json.dumps(data), "utf8")
-    assert (word_limit(moon), word_limit(Song(tmp_path))) == (0.10, 0.382)
+def test_how_alike_two_syllables_sound():
+    assert [alike("li", "li"), alike("li", "ni"), alike("shan", "san"), alike("yin", "ying"), alike("ge", "shou")] == [1, 0.75, 0.75, 0.75, 0]
+
+
+def heard_as(*pairs):
+    return [{"line": n, "want": want, "readings": want.split(), "heardReadings": {"one": got.split()}} for n, (want, got) in enumerate(pairs)]
+
+
+def test_a_line_must_sound_most_like_its_own_words():
+    near = likeness(heard_as(("li you hen duo", "ni you hen duo"), ("bai yue guang", "pai yue guan"), ("xin ye hong", "xin ye hong")))
+    assert near["likeOwnWords"] > 0.85 and near["likeOtherLines"] < 0.3 and near["linesMistaken"] == []
+    swapped = likeness(heard_as(("li you hen duo", "bai yue guang"), ("bai yue guang", "li you hen duo"), ("xin ye hong", "xin ye hong")))
+    assert swapped["linesMistaken"] == [0, 1]
+
+
+def test_what_stops_the_build():
     good = {"notes": 100, "octaveErrors": 0, "notesWithoutPitch": 0, "wrongNotes": 0, "medianAbsoluteCents": 6, "worstEntryMs": 80, "clippedSamples": 0, "entriesDetail": []}
 
-    def judged(missed, worst, limit):
-        return faults({**good, "understood": {"missedByAll": missed, "worstLineMissedByAll": worst, "limit": limit}})
+    def judged(**words):
+        return faults({**good, "understood": {"wordsAreFamous": False, "likeOwnWords": 0.8, "shareMistaken": 0.05, "missedByAll": 0.32, "worstLineMissedByAll": 1.0, **words}})
 
-    assert judged(0.03, 0.4, 0.10) == judged(0.32, 1.0, 0.382) == []
-    assert judged(0.11, 0.4, 0.10) == ["more than 10.0% of syllables misheard by every listener"]
-    assert judged(0.03, 0.5, 0.10) == ["a line with half of its syllables misheard by every listener"]
-    assert judged(0.39, 0.4, 0.382) == ["more than 38.2% of syllables misheard by every listener"]
+    assert judged() == judged(wordsAreFamous=True, missedByAll=0.03, worstLineMissedByAll=0.4) == []
+    assert judged(likeOwnWords=0.69) == ["words that sound too little like the right ones"]
+    assert judged(shareMistaken=0.12) == ["more than 10% of lines that sound more like another line"]
+    assert len(judged(wordsAreFamous=True)) == 2
 
 
 def test_song_from_folder_only(tmp_path, moon):

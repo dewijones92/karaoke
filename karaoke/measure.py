@@ -6,7 +6,7 @@ from pathlib import Path
 import numpy as np
 import soundfile
 
-from karaoke.listen import listen, recognised, syllables
+from karaoke.listen import closeness, listen, recognised, syllables
 from karaoke.score import load, plain, variant
 
 STEP = 0.005
@@ -74,9 +74,8 @@ def onsets(song, audio, rate, track, speed, window=None):
     return out
 
 
-FAMILIAR_LIMIT = 0.10
-MISSED_WHEN_SHUFFLED = 0.332
-CHANCE_MARGIN = 0.05
+LEAST_LIKENESS = 0.70
+MOST_LINES_MISTAKEN = 0.10
 
 
 def words(song, audio, rate, speed):
@@ -88,16 +87,28 @@ def words(song, audio, rate, speed):
     written = listen(audio, rate, windows)
     for index, row in enumerate(rows):
         row["heard"] = {name: texts[index] for name, texts in written.items()}
-        row["right"] = {name: recognised(row["readings"], syllables(text)) for name, text in row["heard"].items()}
-        wrong = rows[(index + 1) % len(rows)]["readings"]
-        row["rightIfWrongLine"] = {name: recognised(wrong, syllables(text)) for name, text in row["heard"].items()}
+        row["heardReadings"] = {name: syllables(text) for name, text in row["heard"].items()}
+        row["right"] = {name: recognised(row["readings"], got) for name, got in row["heardReadings"].items()}
     return rows
 
 
-def missed_if_wrong(rows):
-    """The same count against the words of another line: what a singer of the wrong words would get."""
-    marks = [any(pair) for row in rows for pair in zip(*row["rightIfWrongLine"].values())]
-    return round(1 - sum(marks) / len(marks), 3)
+def likeness(rows):
+    """How much each line sounds like its own words, and how much like the other lines of the song. This works for words nobody knows."""
+    lines = {row["want"]: row["readings"] for row in rows}
+    own, others, mistaken = [], [], []
+    for row in rows:
+        score = {want: max(closeness(readings, got) for got in row["heardReadings"].values()) for want, readings in lines.items()}
+        rest = [value for want, value in score.items() if want != row["want"]]
+        own.append(score[row["want"]])
+        others.append(sum(rest) / len(rest))
+        if own[-1] < max(rest):
+            mistaken.append(row["line"])
+    return {
+        "likeOwnWords": round(sum(own) / len(own), 3),
+        "likeOtherLines": round(sum(others) / len(others), 3),
+        "linesMistaken": mistaken,
+        "shareMistaken": round(len(mistaken) / len(rows), 3),
+    }
 
 
 def understood(rows):
@@ -110,11 +121,6 @@ def understood(rows):
         "worstLineMissedByAll": round(max(sum(line) / len(line) for line in by_all), 3),
         "missedSyllables": [f"{row['line']}:{row['want'][i]} {row['readings'][i]}" for row, line in zip(rows, by_all) for i, bad in enumerate(line) if bad],
     }
-
-
-def word_limit(song):
-    """Listeners who know a song by heart fill in what they miss. For words they cannot know, the limit is what they missed in shuffled words."""
-    return FAMILIAR_LIMIT if song.data.get("listenersKnowIt", True) else round(MISSED_WHEN_SHUFFLED + CHANCE_MARGIN, 3)
 
 
 def summary(song, audio, rate, speed, key, hear=False):
@@ -152,14 +158,14 @@ def summary(song, audio, rate, speed, key, hear=False):
     result["silentBars"] = [{"from": round(a, 1), "to": round(b, 1), "loudestDb": round(float(loud[int(a / STEP) : int(b / STEP)].max()), 1)} for a, b in gaps]
     if hear:
         result["words"] = words(song, audio, rate, speed)
-        result["understood"] = {**understood(result["words"]), "missedByAllOnWrongWords": missed_if_wrong(result["words"]), "limit": word_limit(song)}
+        result["understood"] = {**understood(result["words"]), **likeness(result["words"]), "wordsAreFamous": song.data.get("listenersKnowIt", True)}
     return result
 
 
 def faults(result):
     """What would make a line be sung again. The limits are wide enough for vibrato and a natural scoop."""
     notes, understood = result["notes"], result.get("understood", {})
-    limit = understood.get("limit", FAMILIAR_LIMIT)
+    famous = understood.get("wordsAreFamous", True)
     checks = {
         "octave errors": result["octaveErrors"] > 0,
         "more than 3% of notes without a clear pitch": result["notesWithoutPitch"] > 0.03 * notes,
@@ -169,8 +175,10 @@ def faults(result):
         "a line starting more than 150 ms from its beat": abs(result["worstEntryMs"] or 0) > 150,
         "clipping": result["clippedSamples"] > 0,
         "sound where the singer should be silent": any(gap["loudestDb"] > -45 for gap in result.get("silentBars", [])),
-        f"more than {limit:.1%} of syllables misheard by every listener": understood.get("missedByAll", 0) > limit,
-        "a line with half of its syllables misheard by every listener": limit == FAMILIAR_LIMIT and understood.get("worstLineMissedByAll", 0) >= 0.5,
+        "words that sound too little like the right ones": understood.get("likeOwnWords", 1) < LEAST_LIKENESS,
+        "more than 10% of lines that sound more like another line": understood.get("shareMistaken", 0) > MOST_LINES_MISTAKEN,
+        "more than 10% of syllables of a famous song misheard by every listener": famous and understood.get("missedByAll", 0) > 0.10,
+        "a line of a famous song with half of its syllables misheard by every listener": famous and understood.get("worstLineMissedByAll", 0) >= 0.5,
     }
     return [name for name, bad in checks.items() if bad]
 
