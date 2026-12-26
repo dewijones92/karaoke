@@ -26,7 +26,7 @@
         <p id="status" role="status" hidden></p>
         <div id="bar">
           <button id="play" type="button" class="round" data-state="paused"></button>
-          <button id="quick-vocals" type="button" class="chip" aria-pressed="true"><span data-text="vocals">🎤 人聲</span><b></b></button>
+          <button id="quick-vocals" type="button" class="chip singer" aria-pressed="true"><span data-text="vocals">🎤 人聲</span><b></b></button>
           <span id="now" class="time">0:00</span>
           <input id="seek" type="range" min="0" max="1000" step="1" value="0" />
           <span id="end" class="time">0:00</span>
@@ -36,7 +36,7 @@
       <section id="controls">
         <div class="panel" id="mixer">
           <h2 data-text="mixer">🎚️ 音量</h2>
-          <div class="fader" data-stem="vocals">
+          <div class="fader singer" data-stem="vocals">
             <span class="name" data-text="vocals">🎤 人聲</span>
             <button type="button" class="switch" role="switch" aria-checked="true"></button>
             <input type="range" min="0" max="100" value="80" />
@@ -79,7 +79,7 @@
             <summary data-text="credits">ℹ️ 製作資訊</summary>
             <p id="song-credit"></p>
             <p data-text="songOwner">歌曲版權屬於原作者及其權利人。</p>
-            <p data-text="voice">人聲：千亞紀 CHiAKi（DiffSinger），由電腦 AI 合成，不是真人演唱。</p>
+            <p class="singer" data-text="voice">人聲：千亞紀 CHiAKi（DiffSinger），由電腦 AI 合成，不是真人演唱。</p>
             <p data-text="pianoCredit">鋼琴取樣：Salamander Grand Piano，Alexander Holm，CC BY 3.0。</p>
             <p data-text="pictures">背景圖片由 AI 產生。</p>
             <p data-text="fonts">字型：Noto Sans TC、Noto Sans、粉圓（SIL OFL 1.1）。</p>

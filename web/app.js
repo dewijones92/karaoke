@@ -1,6 +1,6 @@
 import { STRINGS } from "./strings.js";
 import { Stage } from "./stage.js";
-import { Player, STEMS, sameBeat } from "./player.js";
+import { Player, sameBeat } from "./player.js";
 
 const FULL_VOLUME = 80;
 const HIDE_AFTER = 3500;
@@ -115,12 +115,15 @@ async function main() {
   const player = new Player({
     createContext: () => new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 44100, latencyHint: "playback" }),
     fetchStem: async (name, stem) => (await fetchOk(`${base}/audio/${name}.${stem}.mp3`)).arrayBuffer(),
+    stems: song.stems,
     onChange: () => refresh(),
   });
-  STEMS.forEach((stem) => {
+  song.stems.forEach((stem) => {
     const row = $(`.fader[data-stem="${stem}"]`);
     player.volumes[stem] = Number(row.querySelector("input").value) / FULL_VOLUME;
   });
+
+  document.documentElement.classList.toggle("no-singer", !song.stems.includes("vocals"));
 
   const table = () => song.speeds[state.speed];
   let loadedVariant = null;
@@ -261,7 +264,7 @@ async function main() {
     document.title = `${song.title[state.language]}｜${words().page}`;
     $("#seek").setAttribute("aria-label", words().seek);
     $("#song-credit").textContent = `${song.title[state.language]}　${song.credit[state.language]}`;
-    STEMS.forEach((stem) => {
+    song.stems.forEach((stem) => {
       const row = $(`.fader[data-stem="${stem}"]`);
       row.querySelector(".switch").setAttribute("aria-label", words()[stem]);
       row.querySelector("input").setAttribute("aria-label", `${words()[stem]} ${words().mixer}`);
@@ -289,7 +292,7 @@ async function main() {
     const status = state.trouble ? words().failed : loading ? `${words().loading} ${Math.round((player.progress ?? 0) * 100)}%` : state.imageTrouble ? words().noPictures : "";
     $("#status").hidden = !status;
     $("#status").textContent = status;
-    STEMS.forEach((stem) => {
+    song.stems.forEach((stem) => {
       const control = $(`.fader[data-stem="${stem}"] .switch`);
       control.setAttribute("aria-checked", String(!player.muted[stem]));
       const label = document.createElement("span");

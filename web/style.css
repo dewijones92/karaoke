@@ -117,6 +117,8 @@ footer p { margin: 0 0 6px; }
 .immersive.quiet #home { visibility: hidden; }
 .immersive.quiet { cursor: none; }
 
+.no-singer .singer { display: none !important; }
+
 @media (prefers-reduced-motion: reduce) {
   .switch::before, .immersive #bar { transition: none; }
 }

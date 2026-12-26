@@ -84,6 +84,7 @@ class Song:
         self.data = json.loads((self.folder / "song.json").read_text("utf8"))
         self.id = self.data["id"]
         self.beats_per_bar = self.data["beatsPerBar"]
+        self.stems = [*(["vocals"] if self.data.get("voice") else []), "piano", "guide"]
         self.bars, self.notes, self.extras, self.section_starts, self.count_in_beats = [], [], [], {}, []
         for section in self.data["sections"]:
             if len(section["bars"]) != len(section["chords"]):
@@ -195,6 +196,7 @@ class Song:
             "title": self.data["title"],
             "credit": self.data["credit"],
             "tonic": self.data["tonic"],
+            "stems": self.stems,
             "keys": self.data["keys"],
             "pictures": self.data["pictures"],
             "speeds": speeds,

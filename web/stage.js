@@ -407,7 +407,8 @@ export class Stage {
       this.outlined(ctx, this.words.thanks, width / 2, floor - size * 1.65, size * 0.1, "#fff6dc");
       ctx.shadowBlur = 0;
       ctx.font = `400 ${size * 0.27}px ${ROUND}`;
-      [this.words.endVoice, this.words.endPiano].forEach((credit, index) => {
+      const credits = this.timing.stems.includes("vocals") ? [this.words.endVoice, this.words.endPiano] : [this.words.endPiano];
+      credits.forEach((credit, index) => {
         this.outlined(ctx, credit, width / 2, floor - size * (0.75 - index * 0.42), size * 0.05, "#ffe2a6");
       });
     } else {

@@ -86,6 +86,7 @@ jobs:
           mkdir -p evidence
           for take in 1 2 3; do
             python -m karaoke.tracks --song "$SONG" --variant "$VARIANT" --home openutau --voice build/voice --out "build/tracks/$SONG" --seed "$take"
+            if [ ! -f "build/voice/$VARIANT.dry.wav" ]; then echo "$SONG has no singer" | tee evidence/singing-in-tune.txt; exit 0; fi
             if python -m karaoke.measure "build/voice/$VARIANT.dry.wav" --song "$SONG" --variant "$VARIANT" --hear --gate --out "build/tracks/$SONG/$VARIANT.singing.json" | tee evidence/singing-in-tune.txt; then exit 0; fi
             echo "dewidebug take $take of $VARIANT was not good enough"
             rm -f "build/voice/$VARIANT".*
@@ -170,7 +171,7 @@ jobs:
           for folder in film/*; do
             song=$(basename "$folder")
             for part in $(ls "$folder"/part-*.mp4 | sort -V); do echo "file '$(basename "$part")'" >> "$folder/list.txt"; done
-            for mix in vocals karaoke; do
+            for mix in $(basename -s .flac "site/mix/$song"/*.flac); do
               film="site/dist/songs/$song/download/$song-$mix.mp4"
               ffmpeg -hide_banner -loglevel error -y -f concat -safe 0 -i "$folder/list.txt" -i "site/mix/$song/$mix.flac" -map 0:v -map 1:a -c:v copy -c:a aac -b:a 224k -movflags +faststart -metadata title="$(python -m karaoke.plan --title "$song")" -metadata artist="千亞紀 CHiAKi (DiffSinger)" -metadata comment="Vocal: CHiAKi (DiffSinger). Piano: Salamander Grand Piano, Alexander Holm, CC BY 3.0." "$film"
               mkdir -p "frames/$song"
@@ -184,7 +185,7 @@ jobs:
           python -m karaoke.weigh site/dist
           mkdir -p evidence
           for folder in frames/*; do
-            cp "$(ls "$folder"/vocals-*.jpg | sort -V | sed -n 2p)" "evidence/film-$(basename "$folder").jpg"
+            cp "$(ls "$folder"/karaoke-*.jpg | sort -V | sed -n 2p)" "evidence/film-$(basename "$folder").jpg"
           done
       - name: Keep a frame of the film as evidence for the pull request
         if: ${{ !cancelled() && github.event_name == 'pull_request' }}

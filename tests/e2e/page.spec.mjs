@@ -342,6 +342,30 @@ test("every song opens, plays and fits", async ({ page }) => {
   }
 });
 
+test("a song without a singer plays with the piano and the moving words", async ({ page }) => {
+  const asked = [];
+  page.on("request", (request) => request.url().endsWith(".mp3") && asked.push(request.url()));
+  await page.route("**/songs/moon/song.json", async (route) => {
+    const song = await (await route.fetch()).json();
+    song.stems = ["piano", "guide"];
+    song.downloads = song.downloads.filter((file) => file.file.includes("karaoke"));
+    await route.fulfill({ json: song });
+  });
+  await page.setViewportSize(SIZES["phone-portrait"]);
+  const troubles = await open(page);
+  await startPlaying(page);
+  await expect(page.locator('.fader[data-stem="vocals"]')).toBeHidden();
+  await expect(page.locator("#quick-vocals")).toBeHidden();
+  await expect(page.locator("#downloads a")).toHaveCount(2);
+  await page.evaluate(() => window.karaoke.player.seek(33));
+  await page.waitForTimeout(1200);
+  await page.screenshot({ path: "test-results/shots/no-singer.png" });
+  expect(await page.evaluate(() => window.karaoke.player.position)).toBeGreaterThan(33.5);
+  expect(await page.evaluate(faultsOnScreen)).toEqual([]);
+  expect(asked.filter((address) => address.includes("vocals"))).toEqual([]);
+  expect(troubles).toEqual([]);
+});
+
 test("a failed track says so, and play tries again", async ({ page }) => {
   await open(page);
   await page.route(/piano\.mp3$/, (route) => route.abort());

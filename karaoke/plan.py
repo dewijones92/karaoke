@@ -29,6 +29,8 @@ def voice_key(song, each):
     """Changes only when the singer would be given something else to sing, or be asked in another way."""
     from karaoke.chiaki import project
 
+    if "vocals" not in song.stems:
+        return "nobody"
     speed, key = variant(each)
     score = json.dumps([project(song, speed, key, "singer"), song.seconds(speed), song.data["tempo"]["leadSeconds"]], sort_keys=True)
     return hashlib.sha256(score.encode() + (ROOT / "karaoke" / "chiaki.py").read_bytes()).hexdigest()[:16]
