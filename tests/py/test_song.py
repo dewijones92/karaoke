@@ -66,14 +66,18 @@ def test_readings():
     assert [tone(p) for p in ("yī", "rú", "wǒ", "ài", "de")] == [1, 2, 3, 4, 5]
 
 
-def test_accompaniment_leaves_the_tune_to_the_singer(moon):
+@pytest.mark.parametrize("key", [-3, 0, 3])
+def test_accompaniment_leaves_the_tune_to_the_singer(moon, key):
     clock = moon.clock("normal")
-    backing = arrange.backing(moon, "normal", 0)
     sung = [n for n in moon.notes if n.sung]
-    doubled = sum(any(abs(e[0] - clock(n.beat)) < 0.05 and e[2] == n.pitch + 13 for e in backing) for n in sung)
-    assert doubled / len(sung) < 0.2
-    guide = arrange.guide(moon, "normal", 0)
-    assert all(any(abs(e[0] - clock(n.beat)) < 0.05 and e[2] == n.pitch + 13 for e in guide) for n in sung)
+    tonic = moon.data["tonic"] + key
+
+    def plays(events, note, octave):
+        return any(abs(e[0] - clock(note.beat)) < 0.05 and e[2] == note.pitch + tonic + octave for e in events)
+
+    backing, guide = arrange.backing(moon, "normal", key), arrange.guide(moon, "normal", key)
+    assert sum(plays(backing, n, 0) or plays(backing, n, 12) for n in sung) / len(sung) < 0.05
+    assert all(plays(guide, n, 12) for n in sung)
 
 
 @pytest.mark.parametrize("key", [-3, 0, 3])
@@ -111,7 +115,7 @@ def hum(song, lines, cents=0, late=0):
 
 
 def entries(song, audio):
-    return [row["late"] for row in onsets(song, audio, RATE, pitch_track(audio, RATE), "normal", (0, len(audio) / RATE))]
+    return [row["late"] for row in onsets(song, audio, RATE, pitch_track(audio, RATE), "normal", (0, len(audio) / RATE - 1))]
 
 
 def test_measuring_notices_wrong_and_late_singing(moon):

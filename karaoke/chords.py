@@ -18,8 +18,8 @@ def at_or_above(pitch_class, floor):
     return floor + (pitch_class - floor) % 12
 
 
-def voicing(pitch_classes, low, high, count, previous=None):
-    choices = [m for m in range(low, high + 1) if m % 12 in pitch_classes]
+def voicing(pitch_classes, low, high, count, previous=None, taken=()):
+    choices = [m for m in range(low, high + 1) if m % 12 in pitch_classes and m not in taken]
     centre = sum(previous) / len(previous) if previous else (low + high) / 2
     best = None
     for shape in combinations(choices, min(count, len(choices))):

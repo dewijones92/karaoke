@@ -33,10 +33,25 @@ def guide(song, speed, key):
     return events
 
 
+def tune_at(song, shift):
+    """The pitches the accompaniment stays off at each beat: the note being started by the singer, there and an octave up."""
+    taken = {}
+    for note in song.notes:
+        if note.sung:
+            taken.setdefault(note.beat, set()).update((note.pitch + shift, note.pitch + shift + 12))
+    return taken
+
+
+def beside(pitch, taken, choices):
+    """The nearest other note of the chord when the singer is starting this one."""
+    free = [other for other in choices if other not in taken]
+    return pitch if pitch not in taken else min(free, key=lambda other: abs(other - pitch), default=None)
+
+
 def backing(song, speed, key):
     clock, rng = song.clock(speed), random.Random(2)
     shift = song.data["tonic"] + key
-    events, previous = [], None
+    events, previous, tune = [], None, tune_at(song, shift)
 
     def human():
         return rng.gauss(0, 0.004)
@@ -81,7 +96,8 @@ def backing(song, speed, key):
                 figure = [upper if upper <= 66 else third, third, octave, fifth]
             if texture == "sparse":
                 figure = [figure[0], None, figure[2], figure[1] if fresh else figure[3]]
-            for step, pitch in enumerate(figure):
+            for step, wanted in enumerate(figure):
+                pitch = None if wanted is None else beside(wanted, tune.get(beat + step * 0.5, ()), [fifth, octave, third, upper])
                 if pitch is not None:
                     accent = 0.84 if step == 0 and fresh else 0.54
                     events.append((clock(beat + step * 0.5) + human(), lift, pitch, weight * accent * rng.gauss(1, 0.03)))
@@ -89,18 +105,18 @@ def backing(song, speed, key):
                 events.append((clock(beat) - 0.008, lift, root - 12, weight * 0.58))
             if index < 2 and song.bars[0]["texture"] == "solo" and song.section_starts.get("intro") == 0:
                 continue
-            shape = voicing(notes, 57, 74, 3 if texture != "sparse" else 2, previous)
-            previous = shape
             hits = {"sparse": [(1, 0.44)], "flow": [(0, 0.44), (1.5, 0.36)], "full": [(0, 0.52), (1, 0.34), (1.5, 0.42)], "solo": [(1, 0.40)]}[texture]
+            taken = set().union(*(tune.get(beat + offset, ()) for offset, _ in hits))
+            shape = previous = voicing(notes, 57, 74, 3 if texture != "sparse" else 2, previous, taken)
             for offset, accent in hits:
                 for order, pitch in enumerate(shape):
                     events.append((clock(beat + offset) + 0.004 * order + human(), lift, pitch, weight * accent * rng.gauss(1, 0.03)))
         if resting and bar["section"] not in ("coda",):
-            answer(events, song, resting[0], halves[1], clock, loud, rng, rising=index % 8 < 4)
+            answer(events, tune, resting[0], halves[1], clock, loud, rng, rising=index % 8 < 4)
     return events
 
 
-def answer(events, song, note, notes, clock, loud, rng, rising):
+def answer(events, taken, note, notes, clock, loud, rng, rising):
     ladder = [m for m in range(72, 96) if m % 12 in notes[:3]][:5]
     if not rising:
         ladder = ladder[::-1]
@@ -109,4 +125,5 @@ def answer(events, song, note, notes, clock, loud, rng, rising):
         at = free_from + step * 0.5
         if at >= note.beat + note.length:
             break
+        pitch = beside(pitch, taken.get(at, ()), ladder)
         events.append((clock(at) + rng.gauss(0, 0.004), clock(note.beat + note.length + 0.4), pitch, loud(at) * (0.50 - 0.03 * step)))
