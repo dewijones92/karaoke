@@ -1,6 +1,7 @@
 """Puts the page, the fonts, the timing table and the pictures into one static folder."""
 import argparse
 import json
+import os
 import re
 import shutil
 import urllib.parse
@@ -78,7 +79,8 @@ def assemble(out, source):
         shutil.copy(item, out / item.name) if item.is_file() else None
     fonts(Path(source), out / "fonts", Path(source) / "plain")
     (out / "songs").mkdir(exist_ok=True)
-    (out / "songs" / "index.json").write_text(json.dumps({"songs": [{"id": name, "title": load(name).data["title"]} for name in songs()]}, ensure_ascii=False), "utf8")
+    (out / "songs" / "index.json").write_text(json.dumps({"songs": [on_the_list(load(name)) for name in songs()]}, ensure_ascii=False), "utf8")
+    (out / "version.json").write_text(json.dumps({"commit": os.environ.get("GITHUB_SHA", "")}), "utf8")
     (out / "robots.txt").write_text("User-agent: *\nDisallow: /\n", "utf8")
     (out / ".nojekyll").write_text("", "utf8")
     for name in songs():
@@ -87,6 +89,11 @@ def assemble(out, source):
         for picture in song.data["pictures"]:
             shutil.copy(song.folder / "pictures" / f"{picture}.jpg", folder / "pictures")
         describe(song, folder)
+
+
+def on_the_list(song):
+    first = song.timing()["speeds"]["normal"]["pictures"][0]["picture"]
+    return {"id": song.id, "title": song.data["title"], "seconds": song.seconds("normal"), "picture": f"songs/{song.id}/pictures/{first}.jpg"}
 
 
 def describe(song, folder):

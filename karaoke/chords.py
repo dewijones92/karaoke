@@ -9,9 +9,15 @@ QUALITIES = {
 
 
 def chord(name, shift=0):
+    name = name.partition("/")[0]
     size = 2 if name[1:2] in ("#", "b") else 1
     root = ROOTS[name[0]] + {"#": 1, "b": -1}.get(name[1:2], 0)
     return [(root + shift + step) % 12 for step in QUALITIES[name[size:]]]
+
+
+def bass(name, shift=0):
+    """The lowest note: the one after the stroke in C/E, or else the root."""
+    return chord(name.partition("/")[2] or name, shift)[0]
 
 
 def at_or_above(pitch_class, floor):
