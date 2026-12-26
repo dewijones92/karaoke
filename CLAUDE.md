@@ -43,7 +43,10 @@ https://dewijones92.github.io/karaoke/. [`README.md`](README.md) says how to add
   line at a time, and believe a mistake only when two of them make it.
 - **Moving a mouse shows the full-screen controls, and then the click arrives.** A click that toggles would hide them again at once. A click
   within 0.6 s of showing them does nothing more.
-- **The singer never sings a song the same way twice**, also with the same seed. Now and then a take has a line that neither listener
-  understands. The build measures every take by the same limits and sings again. Do not loosen a limit for a bad take.
+- **The singer never sings a song the same way twice**, also with the same seed. The build measures every take by the same limits
+  and sings again after a bad one, three takes at most. Do not loosen a limit for a bad take.
+- **A retake is luck, not a cure.** In `moon`, 也真 in 我的情也真 and 我的愛也真 is sung unclearly in most versions. The slow, low version failed
+  the word check on it three times (once in an earlier build, then takes 1 and 2) and passed on take 3 with 2 of 5 syllables of one line still missed. If a
+  song keeps needing retakes, mend the words or notes in its `song.json`.
 - **Count-in dots belong to the next line while the last one is still sung.** Above the lower line they covered the upper one. They
   stand to its left on a wide screen, and a phone held upright has a wider gap between the lines for them.
