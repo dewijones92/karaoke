@@ -34,6 +34,8 @@ https://dewijones92.github.io/karaoke/. [`README.md`](README.md) says how to add
 - **Versions**: Renovate raises everything in `requirements*.txt`, `package.json` and the workflows. Two are pinned by hand on purpose:
   OpenUtau in `build.yml`, because a new version changes the voice, and `FONTS_COMMIT` in `karaoke/site.py`. After changing OpenUtau,
   listen to every song.
+- The build downloads its own files only through `karaoke/download.py`, which tries again when a server is busy and stops at once at a
+  missing or a wrong file.
 - The whole site must stay under 700 MB (`karaoke/weigh.py`). GitHub Pages takes 1 GB. The films are the heavy part.
 - `Gate (lint, unit, singing, film, browser)` is the one check to require. It passes only when every other job of the build
   did, however many songs there are.
