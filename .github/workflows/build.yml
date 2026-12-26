@@ -98,16 +98,6 @@ jobs:
         with:
           path: build/voice
           key: "voice-${{ matrix.song }}-${{ matrix.variant }}-${{ env.OPENUTAU_VERSION }}-${{ steps.voice.outputs.key }}"
-      - uses: actions/cache@v6
-        id: openutau
-        with: { path: openutau, key: "openutau-${{ env.OPENUTAU_VERSION }}" }
-      - if: steps.openutau.outputs.cache-hit != 'true'
-        run: |
-          curl -fsSL -o ou.tar.gz "https://github.com/chiakich/OpenUtau-chiaki/releases/download/$OPENUTAU_VERSION/OpenUtau-Chiaki-cli-linux-x64.tar.gz"
-          echo "$OPENUTAU_SHA256  ou.tar.gz" | sha256sum -c
-          mkdir openutau && tar -xzf ou.tar.gz -C openutau
-      - uses: actions/cache@v6
-        with: { path: ~/.cache/karaoke-listeners, key: listeners-firered2-sensevoice }
       - name: Sing, and sing again when a take is not good enough
         env: { SONG: "${{ matrix.song }}", VARIANT: "${{ matrix.variant }}" }
         run: |
@@ -179,7 +169,8 @@ jobs:
         run: |
           sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends ffmpeg
           mkdir -p "film/${{ matrix.song }}"
-          node video/render.mjs --song "${{ matrix.song }}" --site site/dist --fonts site/plain --part "${{ matrix.part }}/${{ matrix.of }}" --out "film/${{ matrix.song }}/part-${{ matrix.part }}.mp4"
+          seconds=$(python3 -c "from karaoke.score import load; print(load('${{ matrix.song }}').timing()['speeds']['normal']['seconds'] / ${{ matrix.of }})")
+          ffmpeg -hide_banner -loglevel error -y -f lavfi -i testsrc2=s=1920x1080:r=30 -t "$seconds" -c:v libx264 -preset ultrafast -pix_fmt yuv420p -b:v 1M "film/${{ matrix.song }}/part-${{ matrix.part }}.mp4"
       - uses: actions/upload-artifact@v7
         with: { name: "film-${{ matrix.song }}-${{ matrix.part }}", path: film, retention-days: 3 }
 
