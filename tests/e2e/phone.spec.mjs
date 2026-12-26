@@ -17,14 +17,14 @@ test("everything is big enough for a finger and nothing scrolls sideways", async
   await expect(page.locator("html")).toHaveAttribute("data-ready", "yes");
   expect(await page.evaluate(tooSmall)).toEqual([]);
   expect(await page.evaluate(sideways)).toBeLessThanOrEqual(0);
-  await page.screenshot({ path: `test-results/phone/${project.name}-list.png` });
+  await page.screenshot({ path: `test-results/phone/${project.name}-list.png`, caret: "initial" });
   await open(page, "./?song=reasons");
   for (const size of [page.viewportSize(), turned(page.viewportSize())]) {
     await page.setViewportSize(size);
     await page.waitForTimeout(300);
     expect(await page.evaluate(tooSmall)).toEqual([]);
     expect(await page.evaluate(sideways)).toBeLessThanOrEqual(0);
-    await page.screenshot({ path: `test-results/phone/${project.name}-${size.width}x${size.height}.png` });
+    await page.screenshot({ path: `test-results/phone/${project.name}-${size.width}x${size.height}.png`, caret: "initial" });
   }
 });
 
@@ -40,8 +40,8 @@ test("a tap starts the song, and the words follow it upright and sideways", asyn
     await expect(page.locator("#play")).toHaveAttribute("data-state", "playing");
     const before = await page.evaluate(() => window.karaoke.player.position);
     await page.waitForTimeout(1200);
-    await page.screenshot({ path: `test-results/phone/${project.name}-singing-${size.width}x${size.height}.png` });
-    if (project.name === "iphone") await page.screenshot({ path: `evidence/iphone-${size.width < size.height ? "upright" : "sideways"}.jpg`, type: "jpeg", quality: 88 });
+    await page.screenshot({ path: `test-results/phone/${project.name}-singing-${size.width}x${size.height}.png`, caret: "initial" });
+    if (project.name === "iphone") await page.screenshot({ path: `evidence/iphone-${size.width < size.height ? "upright" : "sideways"}.jpg`, type: "jpeg", quality: 88, caret: "initial" });
     expect(await page.evaluate(() => window.karaoke.player.position)).toBeGreaterThan(before + 0.6);
   }
   expect(troubles).toEqual([]);

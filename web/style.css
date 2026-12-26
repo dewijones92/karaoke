@@ -131,6 +131,11 @@ footer p { margin: 0 0 6px; }
 
 .no-singer #screen .singer, .no-singer #controls .singer { display: none; }
 
+@media (max-width: 400px) {
+  .fader { grid-template-columns: 1fr 76px; gap: 0 10px; padding: 6px 0; }
+  .fader input { grid-column: 1 / -1; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .switch::before, .immersive #bar { transition: none; }
 }

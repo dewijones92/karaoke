@@ -49,7 +49,7 @@ async function fromPage(request, path) {
 async function fromSaved(request) {
   for (const name of await caches.keys()) {
     if (!name.startsWith(SONGS)) continue;
-    const answer = await (await caches.open(name)).match(request.url);
+    const answer = await caches.match(request.url, { cacheName: name });
     if (answer) return answer;
   }
   return fetch(request);

@@ -11,8 +11,7 @@ const nameOf = (song) => `${PREFIX}${song.id}-${song.mark}`;
 export const olderCopies = async (song) => (await caches.keys()).filter((name) => name.startsWith(`${PREFIX}${song.id}-`) && name !== nameOf(song));
 
 export async function isKept(song) {
-  if (!canKeep() || !(await caches.has(nameOf(song)))) return false;
-  return Boolean(await (await caches.open(nameOf(song))).match(DONE));
+  return canKeep() && Boolean(await caches.match(DONE, { cacheName: nameOf(song) }));
 }
 
 export const filesOf = (song) => [
@@ -35,6 +34,7 @@ export async function keep(song, { signal, onProgress }) {
   const missing = files.filter((file) => !have.has(new URL(file, document.baseURI).pathname));
   const left = song.bytes * (missing.length / files.length);
   log("saving", song.id, `${missing.length} of ${files.length} files`, `room for ${Math.round((quota - usage) / 1e6)} MB`);
+  if (left * ROOM > quota - usage && !have.size) await caches.delete(nameOf(song));
   if (left * ROOM > quota - usage) throw Object.assign(new Error("not enough room"), { full: true });
   navigator.storage?.persist?.().then((yes) => log("storage kept for good:", yes), () => {});
   let done = files.length - missing.length;

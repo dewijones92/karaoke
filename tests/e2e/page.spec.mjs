@@ -203,6 +203,7 @@ test("full screen hides the controls while the song plays, and a tap brings them
   await expect(page.locator("html")).toHaveClass(/quiet/, { timeout: 10_000 });
   await page.evaluate(() => window.karaoke.player.seek(94));
   await page.waitForTimeout(700);
+  await expect(page.locator("html")).toHaveClass(/quiet/, { timeout: 15_000 });
   await page.screenshot({ path: "test-results/shots/tv-full-screen.png" });
   await page.locator("#stage").click();
   await expect(page.locator("html")).not.toHaveClass(/quiet/);
