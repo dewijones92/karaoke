@@ -7,7 +7,7 @@
   "required": ["format", "songs"],
   "properties": {
     "format": {
-      "description": "Goes up only for a change that an old reader would get wrong. New fields do not raise it. A reader that finds a higher number than it knows says so and does not guess.",
+      "description": "Goes up only for a change that an old reader would get wrong. New fields do not raise it. A reader skips an entry whose kind, content, speed, key or type it does not know, so a new word in one of those lists does not raise the number either. A reader that finds a higher number than it knows says so and does not guess.",
       "const": 1
     },
     "songs": {
