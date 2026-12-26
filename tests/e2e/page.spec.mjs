@@ -368,13 +368,13 @@ test("a song without a singer plays with the piano and the moving words", async 
   expect(troubles).toEqual([]);
 });
 
-test("a failed track says so, and play tries again", async ({ page }) => {
+test("a failed track says so, and one press tries again", async ({ page }) => {
   await open(page);
-  await page.route(/piano\.mp3$/, (route) => route.abort());
+  await page.route(/piano\.0\.mp3$/, (route) => route.abort());
   await page.locator("#start").click();
   await expect(page.locator("#status")).toContainText("音樂載入失敗");
-  await page.unroute(/piano\.mp3$/);
-  await page.locator("#play").click();
+  await page.unroute(/piano\.0\.mp3$/);
+  await page.locator("#retry").click();
   await expect(page.locator("#play")).toHaveAttribute("data-state", "playing", { timeout: 60_000 });
   await expect(page.locator("#status")).toBeHidden();
 });

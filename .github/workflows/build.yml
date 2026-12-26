@@ -163,7 +163,10 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with: { python-version: "3.12", cache: pip, cache-dependency-path: requirements*.txt }
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm }
       - run: pip install -r requirements.txt
+      - run: npm ci
       - run: sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends ffmpeg
       - uses: actions/download-artifact@v8
         with: { name: site-without-video, path: site }
@@ -183,7 +186,9 @@ jobs:
               ffprobe -v error -show_entries stream=codec_name,width,height,nb_frames,duration -of compact "$film"
             done
           done
+          node video/icons.mjs site/dist/icons
           python -m karaoke.site --out site/dist --describe-only
+          python -m karaoke.seal site/dist
           python -m karaoke.weigh site/dist
           mkdir -p evidence
           for folder in frames/*; do
@@ -204,16 +209,17 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        half: [1, 2]
+        part: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with: { node-version: 24, cache: npm }
       - run: npm ci
       - run: sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends fonts-noto-color-emoji
+      - run: npx playwright install --with-deps webkit
       - uses: actions/download-artifact@v8
         with: { name: site, path: dist }
-      - run: npx playwright test --shard "${{ matrix.half }}/2"
+      - run: npx playwright test --shard "${{ matrix.part }}/4"
       - name: Keep the tests and pictures as evidence for the pull request
         if: ${{ !cancelled() && github.event_name == 'pull_request' }}
         uses: dewijones92/semel-scriptum-ubique-valet/evidence@main
@@ -221,7 +227,7 @@ jobs:
           reports: reports
       - uses: actions/upload-artifact@v7
         if: always()
-        with: { name: "screens-${{ matrix.half }}", path: test-results, retention-days: 7 }
+        with: { name: "screens-${{ matrix.part }}", path: test-results, retention-days: 7 }
 
   gate:
     name: Gate (lint, unit, singing, film, browser)
@@ -270,7 +276,7 @@ jobs:
         with: { node-version: 24, cache: npm }
       - run: npm ci
       - run: sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends fonts-noto-color-emoji
-      - run: npx playwright test tests/e2e/live.spec.mjs
+      - run: npx playwright test --project laptop tests/e2e/live.spec.mjs
         env: { LIVE_URL: "${{ needs.publish.outputs.address }}" }
       - uses: actions/upload-artifact@v7
         if: always()

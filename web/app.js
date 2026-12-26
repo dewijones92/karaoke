@@ -1,36 +1,13 @@
-import { STRINGS } from "./strings.js";
-import { Stage } from "./stage.js";
+import { chooseSong } from "./list.js";
+import { offlinePanel } from "./offline-panel.js";
+import { $, clockText, fetchOk, label, log, make, megabytes, onLanguage, saved } from "./page.js";
 import { Player, sameBeat } from "./player.js";
+import { Stage } from "./stage.js";
+import { STRINGS } from "./strings.js";
+import { stayUpToDate } from "./update.js";
 
 const FULL_VOLUME = 80;
 const HIDE_AFTER = 3500;
-const $ = (selector) => document.querySelector(selector);
-const log = (...words) => console.info("dewidebug", ...words);
-const clockText = (seconds) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
-
-const saved = {
-  read(name, otherwise) {
-    try {
-      return localStorage.getItem(`karaoke.${name}`) ?? otherwise;
-    } catch {
-      return otherwise;
-    }
-  },
-  write(name, value) {
-    try {
-      localStorage.setItem(`karaoke.${name}`, value);
-    } catch {
-      log("nothing saved, storage is closed", name);
-    }
-  },
-};
-
-const fetchOk = async (address) => {
-  const answer = await fetch(address);
-  if (!answer.ok) throw new Error(`${address}: ${answer.status}`);
-  return answer;
-};
-
 const loadImage = (address) =>
   new Promise((resolve, reject) => {
     const image = new Image();
@@ -39,61 +16,19 @@ const loadImage = (address) =>
     image.src = address;
   });
 
-const label = (language) => {
-  const words = STRINGS[language];
-  document.documentElement.lang = language === "zh" ? "zh-Hant-TW" : "en";
-  for (const element of document.querySelectorAll("[data-text]")) element.textContent = words[element.dataset.text];
-  for (const button of document.querySelectorAll(".language")) {
-    button.textContent = words.other;
-    button.setAttribute("aria-label", words.otherLabel);
-  }
-};
-
-const onLanguage = (state, write) => {
-  for (const button of document.querySelectorAll(".language")) {
-    button.addEventListener("click", () => {
-      state.language = state.language === "zh" ? "en" : "zh";
-      saved.write("language", state.language);
-      write();
-    });
-  }
-};
-
-const card = (song, language) => {
-  const link = Object.assign(document.createElement("a"), { href: `?song=${encodeURIComponent(song.id)}` });
-  const picture = Object.assign(document.createElement("img"), { src: song.picture, alt: "", width: 1344, height: 756 });
-  const words = document.createElement("span");
-  const title = Object.assign(document.createElement("strong"), { textContent: song.title[language] });
-  words.append(title, Object.assign(document.createElement("small"), { className: "length", textContent: `⏱️ ${clockText(song.seconds)}` }));
-  link.append(picture, words);
-  return link;
-};
-
-function chooseSong(songs) {
-  const state = { language: saved.read("language", "zh") };
-  const write = () => {
-    label(state.language);
-    document.title = STRINGS[state.language].page;
-    $("#list .cards").replaceChildren(...songs.map((song) => card(song, state.language)));
-  };
-  $("#app").hidden = true;
-  $("#list").hidden = false;
-  onLanguage(state, write);
-  write();
-  document.documentElement.dataset.ready = "yes";
-  log("song list", songs.length);
-}
-
 async function main() {
   const list = await (await fetchOk("songs/index.json")).json();
   const asked = new URLSearchParams(location.search);
-  if (asked.has("songs")) return chooseSong(list.songs);
+  if (asked.has("songs")) {
+    await chooseSong(list.songs);
+    stayUpToDate(() => false);
+    return;
+  }
   const wanted = asked.get("song");
-  const id = (list.songs.find((each) => each.id === wanted) ?? list.songs[0]).id;
-  const base = `songs/${id}`;
-  const song = await (await fetchOk(`${base}/song.json`)).json();
+  const chosen = list.songs.find((each) => each.id === wanted) ?? list.songs[0];
+  const song = await (await fetchOk(chosen.data)).json();
 
-  const state = { language: saved.read("language", "zh"), speed: "normal", key: "original", lift: 0, wantedLift: 0, imageTrouble: false, trouble: false };
+  const state = { language: saved.read("language", "zh"), speed: "normal", key: "original", lift: 0, wantedLift: 0, imageTrouble: false, trouble: false, saving: false };
   const words = () => STRINGS[state.language];
   const images = {};
   const canvas = $("#stage");
@@ -113,9 +48,15 @@ async function main() {
   const variant = () => `${state.speed}${song.keys[state.key] >= 0 ? "+" : ""}${song.keys[state.key]}`;
   const player = new Player({
     createContext: () => new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 44100, latencyHint: "playback" }),
-    fetchStem: async (name, stem) => (await fetchOk(`${base}/audio/${name}.${stem}.mp3`)).arrayBuffer(),
+    fetchPiece: async (name, stem, index) => (await fetchOk(song.tracks[name][stem][index])).arrayBuffer(),
+    piece: song.piece,
     stems: song.stems,
     onChange: () => refresh(),
+    onTrouble: (error) => {
+      log("music failed", error.message);
+      state.trouble = true;
+      refresh();
+    },
   });
   song.stems.forEach((stem) => {
     const row = $(`.fader[data-stem="${stem}"]`);
@@ -125,29 +66,19 @@ async function main() {
   document.documentElement.classList.toggle("no-singer", !song.stems.includes("vocals"));
 
   const table = () => song.speeds[state.speed];
-  let loadedVariant = null;
 
   const loadMusic = async () => {
     const name = variant();
-    state.trouble = false;
+    const began = performance.now();
     log("loading", name);
-    try {
-      if (await player.load(name, table().seconds)) {
-        loadedVariant = name;
-        log("ready", name);
-      }
-    } catch (error) {
-      log("music failed", error.message);
-      loadedVariant = null;
-      state.trouble = true;
-      refresh();
-    }
+    if (await player.load(name, table().seconds)) log("ready", name, "after", Math.round(performance.now() - began), "ms");
   };
 
   const begin = async () => {
     $("#start").hidden = true;
+    state.trouble = false;
     const awake = player.wake();
-    if (loadedVariant !== variant() && !player.loading) {
+    if (player.variant !== variant()) {
       player.resumeAfterLoad = true;
       loadMusic();
       await awake;
@@ -170,6 +101,7 @@ async function main() {
     const before = table();
     if (player.playing) player.offset = player.clockPosition();
     state[field] = value;
+    state.trouble = false;
     if (field === "speed") {
       player.offset = sameBeat(before, table(), player.offset);
       stage.setSpeed(value);
@@ -271,10 +203,8 @@ async function main() {
     const files = $("#downloads .files");
     files.replaceChildren(
       ...song.downloads.map((file) => {
-        const link = Object.assign(document.createElement("a"), { href: `${base}/download/${file.file}`, download: file.saveAs });
-        const size = Object.assign(document.createElement("small"), { textContent: `${(file.bytes / 1e6).toFixed(file.bytes < 1e7 ? 1 : 0)} MB` });
-        link.append(words()[file.label], size);
-        return link;
+        const size = make("small", { textContent: megabytes(file.bytes) });
+        return make("a", { href: file.address, download: file.saveAs }, words()[file.label], size);
       }),
     );
     stage.setWords(words());
@@ -288,9 +218,11 @@ async function main() {
     button.dataset.state = playing ? "playing" : loading ? "loading" : "paused";
     button.setAttribute("aria-label", playing ? words().pause : words().play);
     $("#end").textContent = clockText(table().seconds);
-    const status = state.trouble ? words().failed : loading ? `${words().loading} ${Math.round((player.progress ?? 0) * 100)}%` : state.imageTrouble ? words().noPictures : "";
+    const failed = navigator.onLine === false ? words().noInternet : words().failed;
+    const status = state.trouble ? failed : loading ? `${words().loading} ${Math.round(player.progress * 100)}%` : state.imageTrouble ? words().noPictures : "";
     $("#status").hidden = !status;
-    $("#status").textContent = status;
+    $("#status span").textContent = status;
+    $("#retry").hidden = !state.trouble;
     song.stems.forEach((stem) => {
       const control = $(`.fader[data-stem="${stem}"] .switch`);
       control.setAttribute("aria-checked", String(!player.muted[stem]));
@@ -301,7 +233,10 @@ async function main() {
     const quick = $("#quick-vocals");
     quick.setAttribute("aria-pressed", String(!player.muted.vocals));
     quick.querySelector("b").textContent = player.muted.vocals ? words().off : words().on;
-    if (playing) $("#start").hidden = true;
+    if (playing) {
+      $("#start").hidden = true;
+      state.trouble = false;
+    }
     if (playing !== wasPlaying) {
       wasPlaying = playing;
       showBar();
@@ -346,6 +281,7 @@ async function main() {
   for (const input of document.querySelectorAll('input[name="speed"]')) input.addEventListener("change", () => change("speed", input.value));
   $("#start").addEventListener("click", begin);
   $("#play").addEventListener("click", toggle);
+  $("#retry").addEventListener("click", begin);
   $("#full").addEventListener("click", toggleFull);
   canvas.addEventListener("click", () => {
     if (!immersive()) return toggle();
@@ -365,6 +301,12 @@ async function main() {
     showBar();
   });
   document.addEventListener("visibilitychange", keepAwake);
+  navigator.mediaDevices?.addEventListener?.("devicechange", () => {
+    if (!player.playing) return;
+    log("headphones or speaker changed, so the song waits");
+    player.pause();
+  });
+  window.addEventListener("online", () => state.trouble && begin());
   document.addEventListener("fullscreenchange", fullChanged);
   document.addEventListener("webkitfullscreenchange", fullChanged);
   short.addEventListener("change", () => {
@@ -391,18 +333,30 @@ async function main() {
     requestAnimationFrame(frame);
   };
 
-  onLanguage(state, write);
+  const showOffline = offlinePanel(song, state);
+  onLanguage(state, () => {
+    write();
+    showOffline();
+  });
   write();
-  const names = Object.keys(song.pictures);
-  const first = song.speeds.normal.pictures[0].picture;
-  images[first] = await loadImage(`${base}/pictures/${first}.jpg`).catch(() => undefined);
+  showOffline();
+  const names = [...new Set([...song.speeds.normal.pictures.map((cue) => cue.picture), ...Object.keys(song.pictures)])];
+  const pictureOf = (name) => loadImage(song.pictures[name].address);
+  images[names[0]] = await pictureOf(names[0]).catch(() => undefined);
   requestAnimationFrame(frame);
   window.karaoke = { player, stage, state, song };
   document.documentElement.dataset.ready = "yes";
-  const results = await Promise.allSettled(names.filter((name) => !images[name]).map(async (name) => (images[name] = await loadImage(`${base}/pictures/${name}.jpg`))));
-  const missing = results.filter((result) => result.status === "rejected");
+  stayUpToDate(() => Boolean(player.context) || state.saving);
+  const missing = [];
+  for (const name of names.filter((each) => !images[each])) {
+    try {
+      images[name] = await pictureOf(name);
+    } catch (error) {
+      missing.push(error.message);
+    }
+  }
   if (missing.length) {
-    log("pictures missing", missing.map((result) => result.reason.message).join(", "));
+    log("pictures missing", missing.join(", "));
     state.imageTrouble = true;
     refresh();
   }
@@ -413,5 +367,7 @@ main().catch((error) => {
   log("page failed", error.stack ?? error.message);
   const status = $("#status");
   status.hidden = false;
-  status.textContent = STRINGS.zh.failed;
+  $("#status span").textContent = navigator.onLine === false ? STRINGS.zh.noInternet : STRINGS.zh.pageFailed;
+  $("#retry").hidden = false;
+  $("#retry").addEventListener("click", () => location.reload());
 });
