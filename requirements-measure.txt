@@ -1,0 +1,4 @@
+-r requirements.txt
+praat-parselmouth==0.4.6
+faster-whisper==1.2.0
+pypinyin==0.55.0
