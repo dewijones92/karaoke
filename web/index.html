@@ -6,9 +6,14 @@
     <meta name="robots" content="noindex, nofollow, noarchive" />
     <meta name="referrer" content="no-referrer" />
     <meta name="theme-color" content="#070a1c" />
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; media-src 'self'; style-src 'self'; script-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; media-src 'self'; style-src 'self'; script-src 'self'; connect-src 'self'; worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'" />
     <title>卡拉OK</title>
     <link rel="icon" href="icon.svg" type="image/svg+xml" />
+    <link rel="manifest" href="app.webmanifest" />
+    <link rel="apple-touch-icon" href="icons/apple-180.png" />
+    <meta name="apple-mobile-web-app-title" content="卡拉OK" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <link rel="stylesheet" href="style.css" />
     <script type="module" src="app.js"></script>
   </head>
@@ -16,6 +21,12 @@
     <main id="list" hidden>
       <h1 data-text="choose">🎶 請選一首歌</h1>
       <nav class="cards"></nav>
+      <aside id="install" class="panel" hidden>
+        <p id="install-offer" data-text="installWhy">📲 把卡拉OK加到主畫面，以後一點就開。</p>
+        <p id="install-share" data-text="installShare">📲 想放在主畫面嗎？按 Safari 的「分享」按鈕，再選「加入主畫面」。</p>
+        <button id="install-now" type="button" class="chip" data-text="installNow">📲 加到主畫面</button>
+        <button id="install-no" type="button" class="chip" data-text="installNo">👌 知道了</button>
+      </aside>
       <button type="button" class="chip language"></button>
     </main>
     <main id="app">
@@ -23,7 +34,7 @@
         <canvas id="stage"></canvas>
         <a id="home" class="chip" href="?songs" data-text="songs">🎶 選歌</a>
         <button id="start" type="button"><span class="start-icon" aria-hidden="true"></span><span data-text="start">🎤 開始唱歌</span></button>
-        <p id="status" role="status" hidden></p>
+        <p id="status" role="status" hidden><span></span><button id="retry" type="button" class="chip" data-text="retry" hidden>🔁 再試一次</button></p>
         <div id="bar">
           <button id="play" type="button" class="round" data-state="paused"></button>
           <button id="quick-vocals" type="button" class="chip singer" aria-pressed="true"><span data-text="vocals">🎤 人聲</span><b></b></button>
@@ -72,6 +83,12 @@
         <div class="panel" id="downloads">
           <h2 data-text="downloads">⬇️ 下載</h2>
           <div class="files"></div>
+        </div>
+        <div class="panel" id="offline" hidden>
+          <h2 data-text="offline">📴 沒有網路也能唱</h2>
+          <p></p>
+          <progress max="1" value="0" hidden></progress>
+          <button type="button" class="chip"></button>
         </div>
         <footer>
           <button type="button" class="chip language"></button>
