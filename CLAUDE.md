@@ -31,3 +31,8 @@ built, and whose work is in it. This file holds what is easy to get wrong.
   length the browser decoded and skips it only when it is there. All tracks are encoded the same way, so they agree either way.
 - **iPhones ignore `audio.volume`.** Every slider is a Web Audio gain, and sound starts from a tap.
 - **Pinyin shows dictionary tones.** 不移 is `bù yí`, not `bú yí`, as on printed karaoke.
+- **220.5 samples do not fit in 5 ms.** A loudness ruler that rounded this to 220 was a third of a second out after 141 s, and
+  reported a singer who was on the beat as late. Work out each edge from the time, never by adding rounded steps.
+- **A singer starts a soft consonant before the beat** (`q`, `sh`, up to 0.19 s) and the vowel on it. Judge the vowel.
+- **Speech recognisers make up words in silence** and score the same song 11% wrong one time and 21% the next. Give them one
+  line at a time, and believe a mistake only when two of them make it.

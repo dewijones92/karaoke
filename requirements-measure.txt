@@ -1,5 +1,4 @@
 -r requirements.txt
 praat-parselmouth==0.4.6
-faster-whisper==1.2.0
+sherpa-onnx==2.0.4
 pypinyin==0.55.0
-requests==2.32.5

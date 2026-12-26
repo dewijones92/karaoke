@@ -30,6 +30,7 @@ A song is a folder. The code and the workflow find it by themselves.
 | `5,/1:1.5` and `~6:.5` | A grace note and a mordent. The guide plays them, the singer does not. |
 | `sections[].chords` | The chords of each bar, written as if in C. |
 | `sections[].texture`, `energy` | How busy (`sparse`, `flow`, `full`, `solo`) and how loud the piano is. |
+| `sections[].id` | A name. In a section called `interlude` the piano doubles the tune an octave lower. |
 | `sections[].countIn` | Dots before the singer comes in. |
 | `lines[].text`, `pinyin` | The words, a space between characters. A `~` after a character gives it one more note. |
 | `pictures`, `lines[].picture` | The pictures, the point each one keeps in view, and which one a line shows. |
@@ -55,8 +56,8 @@ Everything runs in GitHub Actions (`.github/workflows/build.yml`). A merge to `m
 ## How it is checked
 
 - **Singing** (`karaoke/measure.py`): pitch of every note, octave slips, when each line starts, silence where nobody
-  sings, clipping, and whether a Mandarin speech recogniser hears the right words. A bad result stops the build.
-  These numbers cannot say whether it is moving or pleasant. Only a listener can.
+  sings, clipping, and what two Mandarin speech recognisers (`karaoke/listen.py`) hear in each line. A bad result stops the
+  build. These numbers cannot say whether it is moving or pleasant. Only a listener can.
 - **Page** (`tests/e2e/`): a real browser checks that the tracks stay together after play, pause, a jump and a change of
   speed, that the singer can be silenced alone, that the colour is where the voice is, that every download plays, and
   that nothing overlaps on a phone, a laptop or a TV.

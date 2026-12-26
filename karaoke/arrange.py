@@ -37,8 +37,13 @@ def backing(song, speed, key):
     clock, rng = song.clock(speed), random.Random(2)
     shift = song.data["tonic"] + key
     events, previous = [], None
-    human = lambda: rng.gauss(0, 0.004)
-    loud = lambda beat: song.bars[min(int(beat // song.beats_per_bar), len(song.bars) - 1)]["energy"] * swell(beat)
+
+    def human():
+        return rng.gauss(0, 0.004)
+
+    def loud(beat):
+        return song.bars[min(int(beat // song.beats_per_bar), len(song.bars) - 1)]["energy"] * swell(beat)
+
     solo = [n for n in song.notes if not n.sung] + song.extras
     play_tune(events, solo, clock, shift + 12, lambda beat: loud(beat) * 1.2, rng)
     play_tune(events, [n for n in solo if n.length >= 1 and n.section == "interlude"], clock, shift, lambda beat: loud(beat) * 0.62, rng)

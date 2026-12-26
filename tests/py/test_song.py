@@ -5,7 +5,8 @@ import pytest
 
 from karaoke import arrange, piano
 from karaoke.chiaki import project
-from karaoke.measure import distance, onsets, pitches
+from karaoke.listen import recognised
+from karaoke.measure import envelope, onsets, pitch_track, pitches, understood
 from karaoke.plan import jobs, moments
 from karaoke.score import Song, degree_to_midi, load, parse_bar, plain, tone
 from karaoke.site import songs
@@ -92,33 +93,55 @@ def test_piano_fills_exactly_the_asked_length():
     assert np.abs(audio).max() > 0.01
 
 
-def test_measuring_notices_wrong_and_late_singing(moon):
-    rate, clock = 16000, moon.clock("normal")
-    line = moon.lines[0]
-    start, end = clock(line["syllables"][0]["notes"][0].beat), clock(line["release"])
+RATE = 16000
 
-    def voice(cents, late):
-        audio = np.zeros(int(rate * (end + 1)))
+
+def hum(song, lines, cents=0, late=0):
+    """A plain buzzing voice that sings some lines, for checking the ruler itself."""
+    clock = song.clock("normal")
+    audio = np.zeros(int(RATE * (clock(song.lines[lines[-1]]["release"]) + 1)))
+    for line in (song.lines[number] for number in lines):
         for index, syllable in enumerate(line["syllables"]):
             note = syllable["notes"][0]
-            first, last = int((clock(note.beat) + late) * rate), int(clock(moon.syllable_end(line, index)) * rate)
-            time = np.arange(first, last) / rate
+            first, last = int((clock(note.beat) + late) * RATE), int(clock(song.syllable_end(line, index)) * RATE)
+            time = np.arange(first, last) / RATE
             hertz = 440 * 2 ** ((note.pitch + 1 - 69 + cents / 100) / 12)
             audio[first:last] = sum(np.sin(2 * np.pi * hertz * k * time) / k for k in range(1, 6)) * 0.15
-        return audio
+    return audio
 
-    window = (start - 1, end + 0.5)
-    good = pitches(moon, voice(0, 0), rate, "normal", 0, window)
+
+def entries(song, audio):
+    return [row["late"] for row in onsets(song, audio, RATE, pitch_track(audio, RATE), "normal", (0, len(audio) / RATE))]
+
+
+def test_measuring_notices_wrong_and_late_singing(moon):
+    window = (0, moon.clock("normal")(moon.lines[0]["release"]) + 0.5)
+    good = pitches(moon, pitch_track(hum(moon, [0]), RATE), "normal", 0, window)
     assert max(abs(r["cents"]) for r in good) < 8
-    octave = pitches(moon, voice(1200, 0), rate, "normal", 0, window)
+    octave = pitches(moon, pitch_track(hum(moon, [0], cents=1200), RATE), "normal", 0, window)
     assert min(r["cents"] for r in octave) > 1150
-    assert abs(onsets(moon, voice(0, 0), rate, "normal", window)[0]["late"]) < 0.02
-    assert abs(onsets(moon, voice(0, 0.2), rate, "normal", window)[0]["late"] - 0.2) < 0.02
+    assert abs(entries(moon, hum(moon, [0]))[0]) < 0.03
+    assert abs(entries(moon, hum(moon, [0], late=0.2))[0] - 0.2) < 0.03
 
 
-def test_distance():
-    assert distance(list("abcd"), list("abcd")) == 0
-    assert distance(list("abcd"), list("axc")) == 2
+def test_the_end_of_one_line_is_not_the_start_of_the_next(moon):
+    assert all(abs(late) < 0.03 for late in entries(moon, hum(moon, [0, 1, 2])))
+
+
+def test_loudness_does_not_drift_over_a_long_song():
+    rate, at = 44100, 141.0
+    audio = np.zeros(rate * 150, "float32")
+    audio[round(at * rate) :] = 0.5
+    assert abs(np.nonzero(envelope(audio, rate) > -20)[0][0] * 0.005 - at) < 0.006
+
+
+def test_comparing_what_was_heard():
+    want = ["yue", "liang", "dai", "biao"]
+    assert recognised(want, want) == [True] * 4
+    assert recognised(want, ["ye", "liang", "biao"]) == [False, True, False, True]
+    row = {"line": 0, "want": "月亮代表", "readings": want, "right": {"one": [False, True, False, True], "two": [False, False, True, True]}}
+    assert understood([row])["missedSyllables"] == ["0:月 yue"]
+    assert understood([row])["missedByAll"] == 0.25
 
 
 def test_song_from_folder_only(tmp_path, moon):

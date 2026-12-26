@@ -6,19 +6,22 @@ from pathlib import Path
 import numpy as np
 import soundfile
 
+from karaoke.listen import listen, recognised, syllables
 from karaoke.score import load, plain, variant
+
+STEP = 0.005
 
 
 def pitch_track(audio, rate):
     import parselmouth
 
     sound = parselmouth.Sound(audio.astype("float64"), rate)
-    track = sound.to_pitch_ac(time_step=0.005, pitch_floor=110, pitch_ceiling=900, voicing_threshold=0.4)
+    track = sound.to_pitch_ac(time_step=STEP, pitch_floor=110, pitch_ceiling=900, voicing_threshold=0.4)
     return track.xs(), track.selected_array["frequency"]
 
 
-def pitches(song, audio, rate, speed, key, window):
-    times, hertz = pitch_track(audio, rate)
+def pitches(song, track, speed, key, window):
+    times, hertz = track
     clock, rows = song.clock(speed), []
     for number, line in enumerate(song.lines):
         for index, syllable in enumerate(line["syllables"]):
@@ -35,56 +38,65 @@ def pitches(song, audio, rate, speed, key, window):
     return rows
 
 
-def envelope(audio, rate, step=0.005):
-    size = int(rate * step)
-    frames = audio[: len(audio) // size * size].reshape(-1, size)
-    return 20 * np.log10(np.sqrt((frames**2).mean(axis=1)) + 1e-7)
+def envelope(audio, rate):
+    """Loudness of every STEP seconds. The edges are rounded one by one, so that nothing drifts over a long song."""
+    edges = np.round(np.arange(int(len(audio) / rate / STEP) + 1) * STEP * rate).astype(int)
+    total = np.concatenate([[0.0], np.cumsum(audio.astype("float64") ** 2)])[edges]
+    return 20 * np.log10(np.sqrt(np.maximum(np.diff(total), 0) / np.diff(edges)) + 1e-7)
 
 
-def onsets(song, audio, rate, speed, window):
-    """Where the voice comes in after a breath, against the beat it should land on."""
-    loud, clock, out, previous = envelope(audio, rate), song.clock(speed), [], -9
-    peak = np.percentile(loud[loud > -60], 90) if (loud > -60).any() else 0
+def onsets(song, audio, rate, track, speed, window):
+    """Where the tone of each line begins after the breath before it, against the beat it should land on.
+
+    A soft consonant such as q or sh comes before the beat and has no tone, so it is not counted."""
+    loud, (times, hertz), clock, out = envelope(audio, rate), track, song.clock(speed), []
+    if not (loud > -60).any():
+        return out
+    floor = np.percentile(loud[loud > -60], 90) - 18
     for number, line in enumerate(song.lines):
         start = clock(line["syllables"][0]["notes"][0].beat)
-        if start - previous > 0.1 and (not window or window[0] <= start <= window[1]):
-            low, high = int((start - 0.35) / 0.005), int((start + 0.45) / 0.005)
-            above = np.nonzero(loud[max(0, low) : high] > peak - 18)[0]
-            out.append({"line": number, "at": round(start, 2), "late": None if not len(above) else round(max(0, low) * 0.005 + above[0] * 0.005 - start, 3)})
-        previous = clock(line["release"])
+        if window and not window[0] <= start <= window[1]:
+            continue
+        low, high = max(0, round((start - 0.4) / STEP)), round((start + 0.5) / STEP)
+        breath = low + int(np.argmin(loud[low : round((start + 0.15) / STEP)]))
+        toned = np.interp(np.arange(breath, high) * STEP, times, hertz > 0) > 0.5
+        begun = np.nonzero((loud[breath:high] > floor)[: len(toned)] & toned[: len(loud[breath:high])])[0]
+        out.append({"line": number, "at": round(start, 2), "late": round(float((breath + begun[0]) * STEP - start), 3) if len(begun) else None, "breathDb": round(float(loud[breath]), 1)})
     return out
 
 
-def words(audio, rate, model_name):
-    from faster_whisper import WhisperModel
-    from scipy.signal import resample_poly
-
-    mono = resample_poly(audio, 160, rate // 100).astype("float32")
-    model = WhisperModel(model_name, device="cpu", compute_type="int8")
-    segments, _ = model.transcribe(mono, language="zh", beam_size=5, condition_on_previous_text=False, vad_filter=False)
-    return [{"start": round(s.start, 2), "end": round(s.end, 2), "text": s.text} for s in segments]
-
-
-def distance(want, got):
-    row = list(range(len(got) + 1))
-    for i, a in enumerate(want, 1):
-        before, row[0] = row[0], i
-        for j, b in enumerate(got, 1):
-            before, row[j] = row[j], min(row[j] + 1, row[j - 1] + 1, before + (a != b))
-    return row[-1]
+def words(song, audio, rate, speed, window):
+    clock, rows, windows = song.clock(speed), [], []
+    for number, line in enumerate(song.lines):
+        start = clock(line["syllables"][0]["notes"][0].beat)
+        if not window or window[0] <= start <= window[1]:
+            rows.append({"line": number, "want": "".join(s["char"] for s in line["syllables"]), "readings": [plain(s["pinyin"]) for s in line["syllables"]]})
+            windows.append((start - 0.2, clock(line["release"]) + 0.05))
+    written = listen(audio, rate, windows)
+    for index, row in enumerate(rows):
+        row["heard"] = {name: texts[index] for name, texts in written.items()}
+        row["right"] = {name: recognised(row["readings"], syllables(text)) for name, text in row["heard"].items()}
+    return rows
 
 
-def syllables(text):
-    from pypinyin import lazy_pinyin
+def understood(rows):
+    total = sum(len(row["readings"]) for row in rows)
+    missed = {name: sum(not ok for row in rows for ok in row["right"][name]) / total for name in rows[0]["right"]}
+    by_all = [[not any(marks) for marks in zip(*row["right"].values())] for row in rows]
+    return {
+        "missedBy": {name: round(share, 3) for name, share in missed.items()},
+        "missedByAll": round(sum(map(sum, by_all)) / total, 3),
+        "worstLineMissedByAll": round(max(sum(line) / len(line) for line in by_all), 3),
+        "missedSyllables": [f"{row['line']}:{row['want'][i]} {row['readings'][i]}" for row, line in zip(rows, by_all) for i, bad in enumerate(line) if bad],
+    }
 
-    return [p for p in lazy_pinyin("".join(c for c in text if "\u4e00" <= c <= "\u9fff"), v_to_u=False)]
 
-
-def summary(song, audio, rate, speed, key, window=None, recogniser=None):
-    rows = pitches(song, audio, rate, speed, key, window)
+def summary(song, audio, rate, speed, key, window=None, hear=False):
+    track = pitch_track(audio, rate)
+    rows = pitches(song, track, speed, key, window)
     known = np.array([r["cents"] for r in rows if r["cents"] is not None])
     close = known[np.abs(known) < 600]
-    starts = onsets(song, audio, rate, speed, window)
+    starts = onsets(song, audio, rate, track, speed, window)
     late = np.array([s["late"] for s in starts if s["late"] is not None])
     clock, loud = song.clock(speed), envelope(audio, rate)
     result = {
@@ -112,22 +124,16 @@ def summary(song, audio, rate, speed, key, window=None, recogniser=None):
                 gaps.append((previous + 1.0, start - 0.5))
             previous = clock(line["release"])
         gaps.append((previous + 1.0, song.seconds(speed) - 0.1))
-        result["silentBars"] = [{"from": round(a, 1), "to": round(b, 1), "loudestDb": round(float(loud[int(a / 0.005) : int(b / 0.005)].max()), 1)} for a, b in gaps]
-    if recogniser:
-        heard = words(audio, rate, recogniser)
-        text = "".join(h["text"] for h in heard)
-        lines = [l for l in song.lines if not window or window[0] <= clock(l["syllables"][0]["notes"][0].beat) <= window[1]]
-        want = [plain(s["pinyin"]) for l in lines for s in l["syllables"]]
-        got = syllables(text)
-        result["recogniser"] = recogniser
-        result["heard"] = heard
-        result["syllableErrorRate"] = distance(want, got) / len(want)
+        result["silentBars"] = [{"from": round(a, 1), "to": round(b, 1), "loudestDb": round(float(loud[int(a / STEP) : int(b / STEP)].max()), 1)} for a, b in gaps]
+    if hear:
+        result["words"] = words(song, audio, rate, speed, window)
+        result["understood"] = understood(result["words"])
     return result
 
 
 def faults(result):
     """What would make a line be sung again. The limits are wide enough for vibrato and a natural scoop."""
-    notes = result["notes"]
+    notes, understood = result["notes"], result.get("understood", {})
     checks = {
         "octave errors": result["octaveErrors"] > 0,
         "more than 3% of notes without a clear pitch": result["notesWithoutPitch"] > 0.03 * notes,
@@ -136,7 +142,8 @@ def faults(result):
         "a line starting more than 150 ms from its beat": abs(result["worstEntryMs"] or 0) > 150,
         "clipping": result["clippedSamples"] > 0,
         "sound where the singer should be silent": any(gap["loudestDb"] > -45 for gap in result.get("silentBars", [])),
-        "more than 15% of syllables misheard": result.get("syllableErrorRate", 0) > 0.15,
+        "more than 10% of syllables misheard by every listener": understood.get("missedByAll", 0) > 0.10,
+        "a line with half of its syllables misheard by every listener": understood.get("worstLineMissedByAll", 0) >= 0.5,
     }
     return [name for name, bad in checks.items() if bad]
 
@@ -147,7 +154,7 @@ if __name__ == "__main__":
     parser.add_argument("--song", default="moon")
     parser.add_argument("--variant", default="normal+0")
     parser.add_argument("--start", type=float, default=0, help="where in the song this file starts")
-    parser.add_argument("--recogniser")
+    parser.add_argument("--hear", action="store_true", help="ask the speech recognisers what they hear")
     parser.add_argument("--gate", action="store_true", help="fail when the singing is not good enough")
     parser.add_argument("--out", required=True)
     options = parser.parse_args()
@@ -157,11 +164,12 @@ if __name__ == "__main__":
     if options.start:
         window = (options.start, options.start + len(audio) / rate)
         audio = np.concatenate([np.zeros(round(options.start * rate), "float32"), audio])
-    result = summary(song, audio, rate, speed, key, window, options.recogniser)
+    result = summary(song, audio, rate, speed, key, window, options.hear)
     result["faults"] = faults(result)
     Path(options.out).write_text(json.dumps(result, ensure_ascii=False, indent=1), "utf8")
-    shown = {k: v for k, v in result.items() if k not in ("worst", "entriesDetail", "heard")}
+    shown = {k: v for k, v in result.items() if k not in ("worst", "entriesDetail", "words")}
     print(Path(options.audio).name, json.dumps(shown, ensure_ascii=False, indent=1))
-    print("heard:", "".join(h["text"] for h in result.get("heard", [])))
+    for row in result.get("words", []):
+        print(row["line"], row["want"], *row["heard"].values(), sep=" | ")
     if options.gate and result["faults"]:
         raise SystemExit(f"sung badly: {result['faults']}")

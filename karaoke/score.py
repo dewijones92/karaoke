@@ -141,7 +141,10 @@ class Song:
         speeds = {}
         for speed in self.data["tempo"]["speeds"]:
             clock = self.clock(speed)
-            at = lambda beat: round(clock(beat), 4)
+
+            def at(beat, clock=clock):
+                return round(clock(beat), 4)
+
             lines, previous = [], -100.0
             for line in self.lines:
                 first = line["syllables"][0]["notes"][0].beat
