@@ -139,6 +139,31 @@ const faultsOnScreen = () => {
     }
   }
   const name = (element) => element.id || element.textContent.trim() || element.getAttribute("aria-label");
+  const place = canvas.getBoundingClientRect();
+  const scale = place.height / height;
+  const card = stage.card(context, width, height - bar);
+  context.font = `400 ${card.size}px KaraokeRound`;
+  const middle = (height - bar) * 0.54;
+  const centred = (words, y, wide, size) => ({ words, left: (width - wide) / 2, right: (width + wide) / 2, top: y - size / 2, bottom: y + size / 2 });
+  const side = stage.sideTitle(context, width, height, bar);
+  const drawn = [
+    centred("the title", middle, context.measureText(stage.timing.title.zh).width, card.size),
+    centred("the writers", middle + card.size * 0.96, card.creditWidth, card.small),
+    { words: "the title at the side", left: side.x - side.size / 2, right: side.x + side.size / 2, top: side.top, bottom: side.bottom },
+    ...stage.lines.map((line, index) => {
+      const box = stage.place(context, width, height, { line, index }, bar);
+      return { words: line.syllables.map((s) => s.char).join(""), left: box.x, right: box.x + box.width, top: box.y, bottom: box.y + box.height, sung: true };
+    }),
+  ];
+  for (const button of ["#home", "#start"].map((id) => document.querySelector(id)).filter((element) => element.checkVisibility())) {
+    const box = button.getBoundingClientRect();
+    for (const { words, left, right, top, bottom, sung } of drawn) {
+      if (sung && button.id === "start") continue;
+      const wide = Math.min(box.right, place.left + right * scale) - Math.max(box.left, place.left + left * scale);
+      const high = Math.min(box.bottom, place.top + bottom * scale) - Math.max(box.top, place.top + top * scale);
+      if (wide > 1 && high > 1) out.push(`${button.id} covers ${words}`);
+    }
+  }
   const shown = [...document.querySelectorAll("button, a, .options span, .name, .time, h2, legend, summary")]
     .filter((element) => element.checkVisibility())
     .map((element) => ({ element, box: element.getBoundingClientRect() }));
