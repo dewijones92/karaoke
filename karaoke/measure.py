@@ -6,7 +6,7 @@ from pathlib import Path
 import numpy as np
 import soundfile
 
-from karaoke.score import load, plain
+from karaoke.score import load, plain, variant
 
 
 def pitch_track(audio, rate):
@@ -125,22 +125,43 @@ def summary(song, audio, rate, speed, key, window=None, recogniser=None):
     return result
 
 
+def faults(result):
+    """What would make a line be sung again. The limits are wide enough for vibrato and a natural scoop."""
+    notes = result["notes"]
+    checks = {
+        "octave errors": result["octaveErrors"] > 0,
+        "more than 3% of notes without a clear pitch": result["notesWithoutPitch"] > 0.03 * notes,
+        "more than 5% of notes over 80 cents off": result["wrongNotes"] > 0.05 * notes,
+        "median pitch error over 20 cents": (result["medianAbsoluteCents"] or 999) > 20,
+        "a line starting more than 150 ms from its beat": abs(result["worstEntryMs"] or 0) > 150,
+        "clipping": result["clippedSamples"] > 0,
+        "sound where the singer should be silent": any(gap["loudestDb"] > -45 for gap in result.get("silentBars", [])),
+        "more than 15% of syllables misheard": result.get("syllableErrorRate", 0) > 0.15,
+    }
+    return [name for name, bad in checks.items() if bad]
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("audio")
     parser.add_argument("--song", default="moon")
-    parser.add_argument("--speed", default="normal")
-    parser.add_argument("--key", type=int, default=0)
+    parser.add_argument("--variant", default="normal+0")
     parser.add_argument("--start", type=float, default=0, help="where in the song this file starts")
     parser.add_argument("--recogniser")
+    parser.add_argument("--gate", action="store_true", help="fail when the singing is not good enough")
     parser.add_argument("--out", required=True)
     options = parser.parse_args()
-    song = load(options.song)
+    song, (speed, key) = load(options.song), variant(options.variant)
     audio, rate = soundfile.read(options.audio, dtype="float32", always_2d=True)
     audio, window = audio.mean(axis=1), None
     if options.start:
         window = (options.start, options.start + len(audio) / rate)
         audio = np.concatenate([np.zeros(round(options.start * rate), "float32"), audio])
-    result = summary(song, audio, rate, options.speed, options.key, window, options.recogniser)
+    result = summary(song, audio, rate, speed, key, window, options.recogniser)
+    result["faults"] = faults(result)
     Path(options.out).write_text(json.dumps(result, ensure_ascii=False, indent=1), "utf8")
-    print(Path(options.audio).name, json.dumps({k: v for k, v in result.items() if k not in ("worst", "entriesDetail")}, ensure_ascii=False, indent=1))
+    shown = {k: v for k, v in result.items() if k not in ("worst", "entriesDetail", "heard")}
+    print(Path(options.audio).name, json.dumps(shown, ensure_ascii=False, indent=1))
+    print("heard:", "".join(h["text"] for h in result.get("heard", [])))
+    if options.gate and result["faults"]:
+        raise SystemExit(f"sung badly: {result['faults']}")

@@ -1,0 +1,188 @@
+name: Karaoke
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+permissions:
+  contents: read
+env:
+  OPENUTAU_VERSION: v1.4.0
+  OPENUTAU_SHA256: cd8a89a7447ec4097170bf980ca96b4adccf3215c8e1e1298888cbd9f1cde3c8
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12", cache: pip, cache-dependency-path: requirements*.txt }
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - run: pip install -r requirements.txt praat-parselmouth==0.4.6 pypinyin==0.55.0 ruff==0.14.5
+      - run: npm ci
+      - run: ruff check karaoke tests
+      - run: npm run lint
+      - run: npm test
+      - run: python -m pytest -q tests/py
+
+  tracks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [normal-3, normal+0, normal+3, slow-3, slow+0, slow+3]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12", cache: pip, cache-dependency-path: requirements*.txt }
+      - run: pip install -r requirements-measure.txt
+      - run: sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends ffmpeg
+      - uses: actions/cache@v4
+        id: voice
+        with:
+          path: build/voice
+          key: "voice-${{ matrix.variant }}-${{ env.OPENUTAU_VERSION }}-${{ hashFiles('songs/*/song.json', 'karaoke/chiaki.py', 'karaoke/score.py') }}"
+      - uses: actions/cache@v4
+        if: steps.voice.outputs.cache-hit != 'true'
+        id: openutau
+        with: { path: openutau, key: "openutau-${{ env.OPENUTAU_VERSION }}" }
+      - if: steps.voice.outputs.cache-hit != 'true' && steps.openutau.outputs.cache-hit != 'true'
+        run: |
+          curl -fsSL -o ou.tar.gz "https://github.com/chiakich/OpenUtau-chiaki/releases/download/$OPENUTAU_VERSION/OpenUtau-Chiaki-cli-linux-x64.tar.gz"
+          echo "$OPENUTAU_SHA256  ou.tar.gz" | sha256sum -c
+          mkdir openutau && tar -xzf ou.tar.gz -C openutau
+      - run: python -m karaoke.tracks --variant "${{ matrix.variant }}" --home openutau --voice build/voice --out build/tracks
+      - uses: actions/cache@v4
+        with: { path: ~/.cache/huggingface, key: whisper-medium }
+      - run: python -m karaoke.measure "build/voice/${{ matrix.variant }}.dry.wav" --variant "${{ matrix.variant }}" --recogniser medium --gate --out "build/tracks/${{ matrix.variant }}.singing.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "tracks-${{ matrix.variant }}", path: build/tracks, retention-days: 3 }
+
+  site:
+    needs: tracks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12", cache: pip, cache-dependency-path: requirements*.txt }
+      - run: pip install -r requirements.txt
+      - uses: actions/download-artifact@v4
+        with: { pattern: tracks-*, path: build/tracks, merge-multiple: true }
+      - uses: actions/cache@v4
+        with: { path: build/fonts/*.ttf, key: "fonts-${{ hashFiles('karaoke/site.py') }}" }
+      - run: |
+          mkdir -p dist/songs/moon
+          mv build/tracks/audio build/tracks/download dist/songs/moon/
+          python -m karaoke.site --out dist --fonts build/fonts
+          mkdir -p site && mv dist build/fonts/plain build/tracks/*.flac site/
+          cat build/tracks/*.facts.json
+      - uses: actions/upload-artifact@v4
+        with: { name: site-without-video, path: site, include-hidden-files: true, retention-days: 3 }
+
+  video:
+    needs: site
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      matrix:
+        part: [0, 1, 2, 3]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - uses: actions/download-artifact@v4
+        with: { name: site-without-video, path: site }
+      - uses: actions/cache@v4
+        id: film
+        with:
+          path: film
+          key: "film-${{ matrix.part }}-${{ hashFiles('songs/**', 'web/stage.js', 'web/strings.js', 'video/render.mjs', 'karaoke/score.py', 'karaoke/site.py', 'package-lock.json') }}"
+      - if: steps.film.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends ffmpeg
+          mkdir -p film
+          node video/render.mjs --site site/dist --fonts site/plain --part "${{ matrix.part }}/4" --out "film/part-${{ matrix.part }}.mp4"
+      - uses: actions/upload-artifact@v4
+        with: { name: "film-${{ matrix.part }}", path: film, retention-days: 3 }
+
+  finish:
+    needs: [site, video]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12", cache: pip, cache-dependency-path: requirements*.txt }
+      - run: pip install -r requirements.txt
+      - run: sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends ffmpeg
+      - uses: actions/download-artifact@v4
+        with: { name: site-without-video, path: site }
+      - uses: actions/download-artifact@v4
+        with: { pattern: film-*, path: film, merge-multiple: true }
+      - run: |
+          for n in 0 1 2 3; do echo "file 'part-$n.mp4'" >> film/list.txt; done
+          for mix in vocals karaoke; do
+            ffmpeg -hide_banner -loglevel error -y -f concat -safe 0 -i film/list.txt -i "site/$mix.flac" -map 0:v -map 1:a -c:v copy -c:a aac -b:a 224k -movflags +faststart -metadata title="月亮代表我的心" "site/dist/songs/moon/download/moon-$mix.mp4"
+          done
+          python -m karaoke.site --out site/dist --describe-only
+          mkdir -p frames
+          for mix in vocals karaoke; do
+            for at in 3.5 11.4 17.6 37.2 67.6 124 157.5 210; do
+              ffmpeg -hide_banner -loglevel error -y -ss "$at" -i "site/dist/songs/moon/download/moon-$mix.mp4" -frames:v 1 -q:v 3 "frames/$mix-$at.jpg"
+            done
+            ffprobe -v error -show_entries stream=codec_name,width,height,nb_frames,duration -of compact "site/dist/songs/moon/download/moon-$mix.mp4"
+          done
+          python -m karaoke.weigh site/dist
+      - uses: actions/upload-artifact@v4
+        with: { name: site, path: site/dist, include-hidden-files: true, retention-days: 14 }
+      - uses: actions/upload-artifact@v4
+        with: { name: frames, path: frames, retention-days: 7 }
+
+  browser:
+    needs: finish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        half: [1, 2]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends fonts-noto-color-emoji
+      - uses: actions/download-artifact@v4
+        with: { name: site, path: dist }
+      - run: npx playwright test --shard "${{ matrix.half }}/2"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "screens-${{ matrix.half }}", path: test-results, retention-days: 7 }
+
+  publish:
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    needs: [check, finish, browser]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: site, path: dist }
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with: { path: dist }
+      - uses: actions/deploy-pages@v4
+        id: deploy

@@ -35,8 +35,9 @@ jobs:
       - run: time python -m karaoke.sing --home openutau --out build/voice --variants normal+0
       - uses: actions/cache@v4
         with: { path: ~/.cache/huggingface, key: whisper-medium }
-      - run: time python -m karaoke.measure build/voice/normal+0.dry.wav --recogniser medium --out build/voice/normal+0.report.json
+      - run: time python -m karaoke.measure build/voice/normal+0.dry.wav --variant normal+0 --recogniser medium --out build/voice/normal+0.report.json
       - uses: actions/upload-artifact@v4
+        if: always()
         with: { name: chiaki, path: build/voice, retention-days: 5 }
   soulx:
     needs: chiaki
@@ -63,3 +64,27 @@ jobs:
       - run: python -m karaoke.soulx --source soulx --weights weights/model.pt --voice build/voice/normal+0.dry.wav --lines "${{ matrix.lines }}" --steps "${{ inputs.steps }}" --out build/soulx
       - uses: actions/upload-artifact@v4
         with: { name: "soulx-${{ matrix.lines }}", path: build/soulx, retention-days: 5 }
+  measure:
+    needs: [chiaki, soulx]
+    if: always() && needs.chiaki.result == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12", cache: pip, cache-dependency-path: requirements*.txt }
+      - run: pip install -r requirements-measure.txt
+      - uses: actions/cache@v4
+        with: { path: ~/.cache/huggingface, key: whisper-medium }
+      - uses: actions/download-artifact@v4
+        with: { pattern: soulx-*, path: build/soulx, merge-multiple: true }
+      - run: |
+          for list in build/soulx/normal*.json; do
+            python -c "import json,sys;[print(r['file'], r['start'], round(r['took']/r['seconds'],1)) for r in json.load(open(sys.argv[1]))]" "$list" | while read -r file start slower; do
+              echo "::group::$file, $slower times slower than real time"
+              python -m karaoke.measure "build/soulx/$file" --variant normal+0 --start "$start" --recogniser medium --out "build/soulx/$file.report.json"
+              echo "::endgroup::"
+            done
+          done
+      - uses: actions/upload-artifact@v4
+        with: { name: reports, path: build/soulx/*.report.json, retention-days: 5 }

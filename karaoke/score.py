@@ -203,3 +203,10 @@ def plain(reading):
 def tone(reading):
     marks = {"\u0304": 1, "\u0301": 2, "\u030c": 3, "\u0300": 4}
     return next((marks[c] for c in unicodedata.normalize("NFD", reading) if c in marks), 5)
+
+
+def variant(name):
+    match = re.fullmatch(r"([a-z]+)([+-]\d+)", name)
+    if not match:
+        raise ValueError(f"not a variant: {name}")
+    return match[1], int(match[2])

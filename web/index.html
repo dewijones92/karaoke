@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="robots" content="noindex, nofollow, noarchive" />
+    <meta name="referrer" content="no-referrer" />
+    <meta name="theme-color" content="#070a1c" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; media-src 'self'; style-src 'self'; script-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'" />
+    <title>卡拉OK</title>
+    <link rel="icon" href="icon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="style.css" />
+    <script type="module" src="app.js"></script>
+  </head>
+  <body>
+    <main id="app">
+      <section id="screen">
+        <canvas id="stage"></canvas>
+        <button id="start" type="button"><span class="start-icon" aria-hidden="true"></span><span data-text="start"></span></button>
+        <p id="status" role="status" hidden></p>
+        <div id="bar">
+          <button id="play" type="button" class="round" data-state="paused"></button>
+          <button id="quick-vocals" type="button" class="chip" aria-pressed="true"><span data-text="vocals"></span><b></b></button>
+          <span id="now" class="time">0:00</span>
+          <input id="seek" type="range" min="0" max="1000" step="1" value="0" />
+          <span id="end" class="time">0:00</span>
+          <button id="full" type="button" class="round small"></button>
+        </div>
+      </section>
+      <section id="controls">
+        <div class="panel" id="mixer">
+          <h2 data-text="mixer"></h2>
+          <div class="fader" data-stem="vocals">
+            <span class="name" data-text="vocals"></span>
+            <button type="button" class="switch" role="switch" aria-checked="true"></button>
+            <input type="range" min="0" max="100" value="80" />
+          </div>
+          <div class="fader" data-stem="piano">
+            <span class="name" data-text="piano"></span>
+            <button type="button" class="switch" role="switch" aria-checked="true"></button>
+            <input type="range" min="0" max="100" value="80" />
+          </div>
+          <div class="fader" data-stem="guide">
+            <span class="name" data-text="guide"></span>
+            <button type="button" class="switch" role="switch" aria-checked="true"></button>
+            <input type="range" min="0" max="100" value="40" />
+          </div>
+        </div>
+        <div class="panel" id="choices">
+          <fieldset id="key">
+            <legend data-text="key"></legend>
+            <div class="options">
+              <label><input type="radio" name="key" value="low" /><span data-text="low"></span></label>
+              <label><input type="radio" name="key" value="original" checked /><span data-text="original"></span></label>
+              <label><input type="radio" name="key" value="high" /><span data-text="high"></span></label>
+            </div>
+          </fieldset>
+          <fieldset id="speed">
+            <legend data-text="speed"></legend>
+            <div class="options">
+              <label><input type="radio" name="speed" value="normal" checked /><span data-text="normal"></span></label>
+              <label><input type="radio" name="speed" value="slow" /><span data-text="slow"></span></label>
+            </div>
+          </fieldset>
+        </div>
+        <div class="panel" id="downloads">
+          <h2 data-text="downloads"></h2>
+          <div class="files"></div>
+        </div>
+        <footer>
+          <button id="language" type="button" class="chip"></button>
+          <details>
+            <summary data-text="credits"></summary>
+            <p id="song-credit"></p>
+            <p data-text="songOwner"></p>
+            <p data-text="voice"></p>
+            <p data-text="pianoCredit"></p>
+            <p data-text="pictures"></p>
+            <p data-text="fonts"></p>
+          </details>
+        </footer>
+      </section>
+    </main>
+  </body>
+</html>

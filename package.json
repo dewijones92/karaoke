@@ -1,0 +1,16 @@
+{
+  "name": "karaoke",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "lint": "biome lint --error-on-warnings web video tests",
+    "test": "node --test tests/js/",
+    "e2e": "playwright test",
+    "serve": "node tests/e2e/serve.mjs dist 4173"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.12",
+    "@napi-rs/canvas": "1.2.1",
+    "@playwright/test": "1.66.1"
+  }
+}
