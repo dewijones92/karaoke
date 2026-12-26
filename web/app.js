@@ -343,7 +343,7 @@ async function main() {
   const names = [...new Set([...song.speeds.normal.pictures.map((cue) => cue.picture), ...Object.keys(song.pictures)])];
   const pictureOf = (name) => loadImage(song.pictures[name].address);
   images[names[0]] = await pictureOf(names[0]).catch(() => undefined);
-  requestAnimationFrame(frame);
+  frame();
   window.karaoke = { player, stage, state, song };
   document.documentElement.dataset.ready = "yes";
   stayUpToDate(() => Boolean(player.context) || state.saving);

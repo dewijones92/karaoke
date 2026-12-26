@@ -4,7 +4,7 @@ import { $, clockText, label, log, make, onLanguage, saved } from "./page.js";
 import { STRINGS } from "./strings.js";
 
 const card = (song, language, kept) => {
-  const facts = [make("small", { className: "length", textContent: `⏱️ ${clockText(Math.round(song.seconds))}` })];
+  const facts = [make("small", { className: "length", textContent: `⏱️ ${clockText(song.seconds)}` })];
   if (kept) facts.push(make("small", { className: "kept", textContent: STRINGS[language].kept }));
   return make(
     "a",
