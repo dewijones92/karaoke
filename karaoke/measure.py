@@ -13,6 +13,10 @@ STEP = 0.005
 TONE_FRAMES = 4
 
 
+def inside(window, start, end):
+    return not window or (window[0] <= start and end <= window[1])
+
+
 def pitch_track(audio, rate):
     import parselmouth
 
@@ -28,12 +32,12 @@ def pitches(song, track, speed, key, window):
         for index, syllable in enumerate(line["syllables"]):
             for note in syllable["notes"]:
                 start, end = clock(note.beat), clock(min(note.beat + note.length, song.syllable_end(line, index)))
-                if window and not (window[0] <= start and end <= window[1]):
+                if not inside(window, start, end):
                     continue
-                inside = (times > start + min(0.12, (end - start) * 0.35)) & (times < end - 0.05)
-                voiced = hertz[inside & (hertz > 0)]
+                steady = (times > start + min(0.12, (end - start) * 0.35)) & (times < end - 0.05)
+                voiced = hertz[steady & (hertz > 0)]
                 want = note.pitch + song.data["voice"]["tonic"] + key
-                share = len(voiced) / max(1, inside.sum())
+                share = len(voiced) / max(1, steady.sum())
                 cents = float(np.median(1200 * np.log2(voiced / 440) + 6900 - want * 100)) if len(voiced) > 3 else None
                 rows.append({"line": number, "char": syllable["char"], "at": round(start, 2), "want": want, "cents": None if cents is None else round(cents), "voiced": round(share, 2)})
     return rows
@@ -56,7 +60,7 @@ def onsets(song, audio, rate, track, speed, window):
     floor = np.percentile(loud[loud > -60], 90) - 18
     for number, line in enumerate(song.lines):
         start = clock(line["syllables"][0]["notes"][0].beat)
-        if window and not window[0] <= start <= window[1]:
+        if not inside(window, start, clock(line["release"])):
             continue
         low, high = max(0, round((start - 0.4) / STEP)), round((start + 0.5) / STEP)
         breath = low + int(np.argmin(loud[low : round((start + 0.15) / STEP)]))
@@ -74,7 +78,7 @@ def words(song, audio, rate, speed, window):
     clock, rows, windows = song.clock(speed), [], []
     for number, line in enumerate(song.lines):
         start = clock(line["syllables"][0]["notes"][0].beat)
-        if not window or window[0] <= start <= window[1]:
+        if inside(window, start, clock(line["release"])):
             rows.append({"line": number, "want": "".join(s["char"] for s in line["syllables"]), "readings": [plain(s["pinyin"]) for s in line["syllables"]]})
             windows.append((start - 0.2, clock(line["release"]) + 0.05))
     written = listen(audio, rate, windows)

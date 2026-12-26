@@ -115,7 +115,7 @@ def hum(song, lines, cents=0, late=0):
 
 
 def entries(song, audio):
-    return [row["late"] for row in onsets(song, audio, RATE, pitch_track(audio, RATE), "normal", (0, len(audio) / RATE - 1))]
+    return [row["late"] for row in onsets(song, audio, RATE, pitch_track(audio, RATE), "normal", (0, len(audio) / RATE))]
 
 
 def test_measuring_notices_wrong_and_late_singing(moon):

@@ -7,6 +7,9 @@ const CARD = { from: 0.4, to: 7.6 };
 const LINE_LEAD = 3.4;
 const LINE_LINGER = 0.35;
 const GAP = 6;
+const DAYLIGHT = 0.34;
+
+const SPACES = { " ": 0.28, "・": 0.8 };
 
 const clamp = (value, low = 0, high = 1) => Math.min(high, Math.max(low, value));
 const ease = (value) => {
@@ -118,7 +121,7 @@ export class Stage {
       shapes: shapes.map((s) => ({ cells: s.cells.map((c) => c * scale), width: s.width * scale })),
       left: width * (tall ? 0.035 : 0.075),
       right: width * (tall ? 0.965 : 0.875),
-      row: size * 1.62,
+      row: size * (tall ? 1.9 : 1.62),
       bottom: height * (tall ? 0.05 : 0.055),
     };
     return this.layout;
@@ -130,6 +133,20 @@ export class Stage {
     const x = item.line.slot === 0 ? layout.left : layout.right - shape.width;
     const y = height - lift - layout.bottom - layout.row * (item.line.slot === 0 ? 2 : 1);
     return { x, y, width: shape.width, height: layout.row, cells: shape.cells, size: layout.size };
+  }
+
+  dots(box, line) {
+    const { size, x, y } = box;
+    const { tall } = this.layout;
+    const count = line.dots.length;
+    const radius = size * (tall ? 0.1 : 0.13);
+    const beside = x - size * 0.3 - radius - (count - 1) * radius * 3;
+    const left = line.slot === 1 && !tall && beside > radius * 2;
+    return Array.from({ length: count }, (_, n) =>
+      left
+        ? { x: x - size * 0.3 - radius - n * radius * 3, y: y + size * 0.98, radius }
+        : { x: x + radius * 1.4 + n * radius * 3, y: y - (tall ? size * 0.17 : radius * 1.5), radius },
+    );
   }
 
   sprite(item, box) {
@@ -178,11 +195,15 @@ export class Stage {
     ctx.fillStyle = "#04060f";
     ctx.fillRect(0, 0, width, height);
     this.drawPictures(ctx, width, height, time);
+    ctx.globalCompositeOperation = "soft-light";
+    ctx.fillStyle = `rgba(255, 238, 210, ${DAYLIGHT})`;
+    ctx.fillRect(0, 0, width, height);
+    ctx.globalCompositeOperation = "source-over";
     this.drawLights(ctx, width, height, time);
     this.drawShade(ctx, width, height);
     const first = this.lines[0].start;
     const cardEnd = Math.min(CARD.to, first - LINE_LEAD - 1.8);
-    if (card) this.drawCard(ctx, width, height, time, cardEnd);
+    if (card) this.drawCard(ctx, width, height - lift, time, cardEnd);
     this.drawSideTitle(ctx, width, height, time, card ? ease((time - cardEnd) / 1.2) : 1, lift);
     const shown = linesOnScreen(this.lines, time);
     for (const item of shown) this.drawLine(ctx, width, height, time, item, lift);
@@ -247,12 +268,12 @@ export class Stage {
   drawShade(ctx, width, height) {
     const low = ctx.createLinearGradient(0, height * 0.42, 0, height);
     low.addColorStop(0, "rgba(3, 5, 18, 0)");
-    low.addColorStop(1, "rgba(3, 5, 18, 0.62)");
+    low.addColorStop(1, "rgba(3, 5, 18, 0.4)");
     ctx.fillStyle = low;
     ctx.fillRect(0, height * 0.42, width, height * 0.58);
     const side = ctx.createLinearGradient(width * 0.84, 0, width, 0);
     side.addColorStop(0, "rgba(3, 5, 18, 0)");
-    side.addColorStop(1, "rgba(3, 5, 18, 0.5)");
+    side.addColorStop(1, "rgba(3, 5, 18, 0.38)");
     ctx.fillStyle = side;
     ctx.fillRect(width * 0.84, 0, width * 0.16, height);
   }
@@ -274,23 +295,23 @@ export class Stage {
     ctx.globalAlpha = opacity;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    const y = height * 0.6 - 10 * (1 - opacity);
+    const y = height * 0.54 - 10 * (1 - opacity);
     ctx.font = `400 ${size}px ${ROUND}`;
     ctx.shadowColor = "rgba(255, 206, 120, 0.55)";
     ctx.shadowBlur = size * 0.35;
     this.outlined(ctx, title.join(""), width / 2, y, size * 0.09, "#fff6dc");
     ctx.shadowBlur = 0;
     ctx.font = `400 ${size * 0.32}px ${ROUND}`;
-    this.outlined(ctx, this.timing.credit.zh, width / 2, y + size * 1.02, size * 0.05, "#ffe2a6");
+    this.outlined(ctx, this.timing.credit.zh, width / 2, y + size * 0.96, size * 0.05, "#ffe2a6");
     ctx.globalAlpha = 1;
   }
 
   sideTitle(ctx, width, height, lift) {
     const layout = this.measure(ctx, width, height);
-    const text = [...`${this.timing.title.zh}／${this.timing.credit.zh.replaceAll("・", " ")}`];
+    const text = [...(layout.tall ? this.timing.title.zh : `${this.timing.title.zh}／${this.timing.credit.zh}`)];
     const top = height * 0.05;
     const until = layout.tall ? height - lift - layout.bottom - layout.row * 2 - height * 0.03 : height * 0.95 - lift;
-    const units = text.reduce((sum, c) => sum + (c === " " ? 0.5 : 1.08), 0);
+    const units = text.reduce((sum, c) => sum + (SPACES[c] ?? 1.08), 0);
     const size = Math.min(height * 0.052, width * 0.06, (until - top) / units);
     return { text, top, size, x: width - Math.max(size * 0.95, width * (layout.tall ? 0.055 : 0.045)), bottom: top + units * size };
   }
@@ -305,8 +326,8 @@ export class Stage {
     ctx.font = `400 ${size}px ${ROUND}`;
     let y = top + size / 2;
     text.forEach((char) => {
-      if (char === " ") {
-        y += size * 0.5;
+      if (char in SPACES) {
+        y += size * SPACES[char];
         return;
       }
       this.outlined(ctx, char, x, y, size * 0.14);
@@ -341,16 +362,12 @@ export class Stage {
       ctx.drawImage(sprite.sung, x, y);
       ctx.restore();
     }
-    const left = dotsAt(item.line, time);
-    const radius = box.size * 0.13;
-    for (let n = 0; n < left; n += 1) {
-      const cx = box.x + radius * 1.4 + n * radius * 3;
-      const cy = box.y - radius * 1.5;
+    for (const dot of this.dots(box, item.line).slice(0, dotsAt(item.line, time))) {
       ctx.beginPath();
-      ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+      ctx.arc(dot.x, dot.y, dot.radius, 0, Math.PI * 2);
       ctx.fillStyle = "#ffd36b";
       ctx.strokeStyle = "#07070f";
-      ctx.lineWidth = radius * 0.7;
+      ctx.lineWidth = dot.radius * 0.7;
       ctx.stroke();
       ctx.fill();
     }

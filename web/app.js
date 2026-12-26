@@ -145,7 +145,9 @@ async function main() {
   };
 
   let hideTimer;
+  let shownAt = 0;
   const showBar = () => {
+    if (document.documentElement.classList.contains("quiet")) shownAt = performance.now();
     document.documentElement.classList.remove("quiet");
     clearTimeout(hideTimer);
     if (immersive() && player.playing) hideTimer = setTimeout(hideBar, HIDE_AFTER);
@@ -293,7 +295,7 @@ async function main() {
   canvas.addEventListener("click", () => {
     if (!immersive()) return toggle();
     if (document.documentElement.classList.contains("quiet") || !player.playing) showBar();
-    else hideBar();
+    else if (performance.now() - shownAt > 600) hideBar();
   });
   for (const name of ["pointermove", "focusin"]) $("#screen").addEventListener(name, (event) => event.pointerType !== "touch" && showBar());
   document.addEventListener("keydown", (event) => {

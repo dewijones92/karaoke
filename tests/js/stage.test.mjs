@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import { paddingOf, sameBeat } from "../../web/player.js";
 import { arrangeLines, dotsAt, linesOnScreen, pictureAt, sweepAt } from "../../web/stage.js";
@@ -59,4 +60,11 @@ test("an encoder's leading silence is skipped only when the decoder left it in",
 
 test("both languages have every label", () => {
   assert.deepEqual(Object.keys(STRINGS.zh), Object.keys(STRINGS.en));
+});
+
+test("the labels in the page before any script runs are the Chinese ones", () => {
+  const page = readFileSync(new URL("../../web/index.html", import.meta.url), "utf8");
+  const labels = [...page.matchAll(/data-text="(\w+)">([^<]*)</g)];
+  assert.ok(labels.length > 10);
+  for (const [, name, text] of labels) assert.equal(text, STRINGS.zh[name], name);
 });

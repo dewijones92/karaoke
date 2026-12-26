@@ -16,7 +16,7 @@ export const STRINGS = {
     guide: "🎵 旋律導唱",
     on: "開",
     off: "關",
-    key: "🎼 音調",
+    key: "🎼 升降調",
     low: "低一點",
     original: "原調",
     high: "高一點",

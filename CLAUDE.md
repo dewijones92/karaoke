@@ -36,3 +36,7 @@ built, and whose work is in it. This file holds what is easy to get wrong.
 - **A singer starts a soft consonant before the beat** (`q`, `sh`, up to 0.19 s) and the vowel on it. Judge the vowel.
 - **Speech recognisers make up words in silence** and score the same song 11% wrong one time and 21% the next. Give them one
   line at a time, and believe a mistake only when two of them make it.
+- **Moving a mouse shows the full-screen controls, and then the click arrives.** A click that toggles would hide them again at once. A click
+  within 0.6 s of showing them does nothing more.
+- **Count-in dots belong to the next line while the last one is still sung.** Above the lower line they covered the upper one. They
+  stand to its left on a wide screen, and a phone held upright has a wider gap between the lines for them.

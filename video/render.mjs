@@ -45,7 +45,7 @@ if (values.stills) {
   const encoder = spawn(
     "ffmpeg",
     ["-hide_banner", "-loglevel", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgba", "-s", `${WIDTH}x${HEIGHT}`, "-r", String(FPS), "-i", "-",
-      "-vf", "scale=out_color_matrix=bt709:out_range=tv,format=yuv420p", "-c:v", "libx264", "-preset", "fast", "-crf", "20", "-maxrate", "7M", "-bufsize", "14M", "-g", String(FPS * 2),
+      "-vf", "scale=out_color_matrix=bt709:out_range=tv,format=yuv420p", "-c:v", "libx264", "-preset", "fast", "-crf", "22", "-maxrate", "5M", "-bufsize", "10M", "-g", String(FPS * 2),
       "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", values.out],
     { stdio: ["pipe", "inherit", "inherit"] },
   );

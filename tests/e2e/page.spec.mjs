@@ -97,7 +97,7 @@ const faultsOnScreen = () => {
   for (const lift of new Set([0, bar])) {
     const side = stage.sideTitle(context, width, height, lift);
     const sideLeft = side.x - side.size * 0.6;
-    if (side.x + side.size * 0.6 > width || side.top < 0 || side.bottom > height - lift || side.size < 9) out.push(`title ${JSON.stringify(side)}`);
+    if (side.x + side.size * 0.6 > width || side.top < 0 || side.bottom > height - lift || side.size < 12) out.push(`title ${JSON.stringify(side)}`);
     const boxes = stage.lines.map((line, index) => ({ line, index, ...stage.place(context, width, height, { line, index }, lift) }));
     for (const box of boxes) {
       const words = box.line.syllables.map((s) => s.char).join("");
@@ -111,10 +111,19 @@ const faultsOnScreen = () => {
     const top = boxes.find((b) => b.line.slot === 0);
     const low = boxes.find((b) => b.line.slot === 1);
     if (top.y + top.height > low.y + 1) out.push("the two lines overlap");
+    for (const box of boxes) {
+      for (const dot of stage.dots(box, box.line)) {
+        const edge = dot.radius * 1.35;
+        const other = box.line.slot === 0 ? low : top;
+        const words = { top: other.y, bottom: other.y + other.size * 1.55 };
+        if (dot.y + edge > words.top && dot.y - edge < words.bottom) out.push(`dots of line ${box.index} cover the other line`);
+        if (dot.x - edge < 0 || dot.y - edge < 0) out.push(`dots of line ${box.index} leave the screen`);
+      }
+    }
   }
   const name = (element) => element.id || element.textContent.trim() || element.getAttribute("aria-label");
   const shown = [...document.querySelectorAll("button, a, .options span, .name, .time, h2, legend, summary")]
-    .filter((element) => element.checkVisibility() && element.id !== "start")
+    .filter((element) => element.checkVisibility())
     .map((element) => ({ element, box: element.getBoundingClientRect() }));
   for (const { element, box } of shown) {
     if (box.left < -0.5 || box.right > innerWidth + 0.5) out.push(`${name(element)} leaves the screen`);
@@ -145,6 +154,7 @@ for (const [name, viewport] of Object.entries(SIZES)) {
       await page.waitForTimeout(250);
       await page.screenshot({ path: `test-results/shots/${name}-${moment}.png` });
     }
+    expect(await page.evaluate(faultsOnScreen)).toEqual([]);
     if (name.includes("portrait")) {
       await page.evaluate(() => scrollTo(0, 1e6));
       await page.screenshot({ path: `test-results/shots/${name}-8-controls.png` });
@@ -176,6 +186,11 @@ test("full screen hides the controls while the song plays, and a tap brings them
   await page.waitForTimeout(700);
   await page.screenshot({ path: "test-results/shots/tv-full-screen.png" });
   await page.locator("#stage").click();
+  await expect(page.locator("html")).not.toHaveClass(/quiet/);
+  await page.waitForTimeout(700);
+  await page.locator("#stage").click();
+  await expect(page.locator("html")).toHaveClass(/quiet/);
+  await page.mouse.move(400, 300);
   await expect(page.locator("html")).not.toHaveClass(/quiet/);
   await page.locator("#full").click();
   await expect(page.locator("html")).not.toHaveClass(/immersive/);
