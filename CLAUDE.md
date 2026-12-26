@@ -25,10 +25,16 @@ https://dewijones92.github.io/karaoke/. [`README.md`](README.md) says how to add
 
 - GitHub Actions builds, tests and lints. The full site is the `site` artifact of a run, frames of the film are in `frames`, and screenshots
   of the page are in `screens-*`. Look at them after any change to how things look.
-- The voice and the film are the slow parts and are cached. The voice is sung again when `song.json`, `chiaki.py` or `score.py` changes.
+- The voice and the film are the slow parts and are cached. The voice is sung again when the singer would get other notes, words or
+  settings, or when `chiaki.py` changes (`voice_key` in `karaoke/plan.py`). A new picture or chord does not touch it.
+- **Versions**: Renovate raises everything in `requirements*.txt`, `package.json` and the workflows. Two are pinned by hand on purpose:
+  OpenUtau in `build.yml`, because a new version changes the voice, and `FONTS_COMMIT` in `karaoke/site.py`. After changing OpenUtau,
+  listen to every song.
+- The whole site must stay under 700 MB (`karaoke/weigh.py`). GitHub Pages takes 1 GB. The films are the heavy part.
 - `Gate (lint, unit, singing, film, browser)` is the one check to require. It passes only when every other job of the build
   did, however many songs there are.
-- A merge to `main` publishes to GitHub Pages.
+- A merge to `main` publishes to GitHub Pages, and then `Look at the published site` tries every song at the real address. That job is
+  not part of the gate: when it fails, the page is already public, so look at once.
 
 ## Paid for already
 
