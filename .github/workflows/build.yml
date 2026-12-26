@@ -64,23 +64,30 @@ jobs:
       - run: pip install -r requirements-measure.txt
       - run: sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends ffmpeg
       - uses: actions/cache@v6
-        id: voice
         with:
           path: build/voice
           key: "voice-${{ matrix.song }}-${{ matrix.variant }}-${{ env.OPENUTAU_VERSION }}-${{ hashFiles(format('songs/{0}/song.json', matrix.song), 'karaoke/chiaki.py', 'karaoke/score.py') }}"
       - uses: actions/cache@v6
-        if: steps.voice.outputs.cache-hit != 'true'
         id: openutau
         with: { path: openutau, key: "openutau-${{ env.OPENUTAU_VERSION }}" }
-      - if: steps.voice.outputs.cache-hit != 'true' && steps.openutau.outputs.cache-hit != 'true'
+      - if: steps.openutau.outputs.cache-hit != 'true'
         run: |
           curl -fsSL -o ou.tar.gz "https://github.com/chiakich/OpenUtau-chiaki/releases/download/$OPENUTAU_VERSION/OpenUtau-Chiaki-cli-linux-x64.tar.gz"
           echo "$OPENUTAU_SHA256  ou.tar.gz" | sha256sum -c
           mkdir openutau && tar -xzf ou.tar.gz -C openutau
-      - run: python -m karaoke.tracks --song "${{ matrix.song }}" --variant "${{ matrix.variant }}" --home openutau --voice build/voice --out "build/tracks/${{ matrix.song }}"
       - uses: actions/cache@v6
         with: { path: ~/.cache/karaoke-listeners, key: listeners-firered2-sensevoice }
-      - run: mkdir -p evidence && python -m karaoke.measure "build/voice/${{ matrix.variant }}.dry.wav" --song "${{ matrix.song }}" --variant "${{ matrix.variant }}" --hear --gate --out "build/tracks/${{ matrix.song }}/${{ matrix.variant }}.singing.json" | tee evidence/singing-in-tune.txt
+      - name: Sing, and sing again when a take is not good enough
+        env: { SONG: "${{ matrix.song }}", VARIANT: "${{ matrix.variant }}" }
+        run: |
+          mkdir -p evidence
+          for take in 1 2 3; do
+            python -m karaoke.tracks --song "$SONG" --variant "$VARIANT" --home openutau --voice build/voice --out "build/tracks/$SONG" --seed "$take"
+            if python -m karaoke.measure "build/voice/$VARIANT.dry.wav" --song "$SONG" --variant "$VARIANT" --hear --gate --out "build/tracks/$SONG/$VARIANT.singing.json" | tee evidence/singing-in-tune.txt; then exit 0; fi
+            echo "dewidebug take $take of $VARIANT was not good enough"
+            rm -f "build/voice/$VARIANT".*
+          done
+          exit 1
       - name: Keep the measurements as evidence for the pull request
         if: ${{ !cancelled() && github.event_name == 'pull_request' }}
         uses: dewijones92/semel-scriptum-ubique-valet/evidence@main

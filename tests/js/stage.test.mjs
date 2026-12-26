@@ -68,10 +68,10 @@ test("a load that was replaced adds nothing to the progress of the next one", as
   const second = player.load("normal+3", 10);
   await settle();
   assert.equal(decoding.length, 6);
-  decoding.slice(0, 3).forEach((done) => done({ duration: 10 }));
+  for (const done of decoding.slice(0, 3)) done({ duration: 10 });
   assert.equal(await first, false);
   assert.equal(player.progress, 0);
-  decoding.slice(3).forEach((done) => done({ duration: 10 }));
+  for (const done of decoding.slice(3)) done({ duration: 10 });
   assert.equal(await second, true);
   assert.ok(Math.abs(player.progress - 1) < 1e-9);
 });

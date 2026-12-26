@@ -44,12 +44,12 @@ def mp3(audio, path, rate, title=None):
     subprocess.run([*command, "-c:a", "libmp3lame", "-b:a", rate, str(path)], input=audio.T.astype("<f4").tobytes(), check=True)
 
 
-def make(song, name, home, voice, out):
+def make(song, name, home, voice, out, seed=1):
     speed, key = variant(name)
     total = song.samples(speed, RATE)
     dry = Path(voice) / f"{name}.dry.wav"
     if not dry.exists():
-        sing(song, speed, key, home, voice)
+        sing(song, speed, key, home, voice, seed)
     wet = Path(voice) / f"{name}.wet.wav"
     if not wet.exists():
         finish(dry, home, wet, total)
@@ -87,5 +87,6 @@ if __name__ == "__main__":
     parser.add_argument("--home", required=True)
     parser.add_argument("--voice", required=True)
     parser.add_argument("--out", required=True)
+    parser.add_argument("--seed", type=int, default=1, help="another number is another take of the same song")
     options = parser.parse_args()
-    make(load(options.song), options.variant, options.home, options.voice, options.out)
+    make(load(options.song), options.variant, options.home, options.voice, options.out, options.seed)

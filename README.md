@@ -60,8 +60,8 @@ Everything runs in GitHub Actions (`.github/workflows/build.yml`). A merge to `m
 ## How it is checked
 
 - **Singing** (`karaoke/measure.py`): pitch of every note, octave slips, when each line starts, silence where nobody
-  sings, clipping, and what two Mandarin speech recognisers (`karaoke/listen.py`) hear in each line. A bad result stops the
-  build. These numbers cannot say whether it is moving or pleasant. Only a listener can.
+  sings, clipping, and what two Mandarin speech recognisers (`karaoke/listen.py`) hear in each line. After a bad result
+  the song is sung again, up to three takes, and then the build stops. These numbers cannot say whether it is moving or pleasant. Only a listener can.
 - **Page** (`tests/e2e/`): a real browser checks that the tracks stay together after play, pause, a jump and a change of
   speed, that the singer can be silenced alone, that the colour is where the voice is, that every download plays, and
   that nothing overlaps on a phone, a laptop or a TV.
