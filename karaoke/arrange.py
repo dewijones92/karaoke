@@ -2,7 +2,7 @@
 import math
 import random
 
-from karaoke.chords import at_or_above, chord, voicing
+from karaoke.chords import at_or_above, bass, chord, voicing
 
 GRACE_SECONDS = 0.10
 
@@ -68,12 +68,13 @@ def backing(song, speed, key):
         start = index * song.beats_per_bar
         names = bar["chords"]
         halves = [chord(names[0], shift), chord(names[-1], shift)]
+        basses = [bass(names[0], shift), bass(names[-1], shift)]
         single = len(names) == 1
         texture = bar["texture"]
         big = texture == "full"
         resting = [n for n in song.notes if n.sung and start <= n.beat < start + song.beats_per_bar and n.length >= 3]
         if index == last:
-            root = at_or_above(halves[0][0], 33)
+            root = at_or_above(basses[0], 33)
             tower = [root]
             for step in (2, 0, 1, 2, 0, 1):
                 tower.append(at_or_above(halves[0][step], tower[-1] + 2))
@@ -83,7 +84,7 @@ def backing(song, speed, key):
         for half, notes in enumerate(halves):
             beat = start + 2 * half
             weight = loud(beat)
-            root = at_or_above(notes[0], 33 if big else 36)
+            root = at_or_above(basses[half], 33 if big else 36)
             fifth = at_or_above(notes[2], root + 4)
             octave = at_or_above(notes[0], root + 7)
             third = at_or_above(notes[1], octave + 2)
@@ -112,18 +113,18 @@ def backing(song, speed, key):
                 for order, pitch in enumerate(shape):
                     events.append((clock(beat + offset) + 0.004 * order + human(), lift, pitch, weight * accent * rng.gauss(1, 0.03)))
         if resting and bar["section"] not in ("coda",):
-            answer(events, tune, resting[0], halves[1], clock, loud, rng, rising=index % 8 < 4)
+            answer(events, tune, resting[0], start + song.beats_per_bar, halves[1], clock, loud, rng, rising=index % 8 < 4)
     return events
 
 
-def answer(events, taken, note, notes, clock, loud, rng, rising):
+def answer(events, taken, note, bar_end, notes, clock, loud, rng, rising):
     ladder = [m for m in range(72, 96) if m % 12 in notes[:3]][:5]
     if not rising:
         ladder = ladder[::-1]
     free_from = note.beat + 1
     for step, pitch in enumerate(ladder[:4]):
         at = free_from + step * 0.5
-        if at >= note.beat + note.length:
+        if at >= min(note.beat + note.length, bar_end):
             break
         pitch = beside(pitch, taken.get(at, ()), ladder)
         events.append((clock(at) + rng.gauss(0, 0.004), clock(note.beat + note.length + 0.4), pitch, loud(at) * (0.50 - 0.03 * step)))

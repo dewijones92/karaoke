@@ -3,7 +3,8 @@ const START_DELAY = 0.06;
 const FADE = 0.03;
 
 export class Player {
-  constructor({ createContext, fetchStem, onChange = () => {} }) {
+  constructor({ createContext, fetchStem, stems = STEMS, onChange = () => {} }) {
+    this.stems = stems;
     this.createContext = createContext;
     this.fetchStem = fetchStem;
     this.onChange = onChange;
@@ -24,7 +25,7 @@ export class Player {
       this.master = this.context.createGain();
       this.master.connect(this.context.destination);
       this.gains = Object.fromEntries(
-        STEMS.map((stem) => {
+        this.stems.map((stem) => {
           const gain = this.context.createGain();
           gain.gain.value = this.level(stem);
           gain.connect(this.master);
@@ -67,19 +68,19 @@ export class Player {
     try {
       const buffers = {};
       await Promise.all(
-        STEMS.map(async (stem) => {
+        this.stems.map(async (stem) => {
           const bytes = await this.fetchStem(variant, stem);
           if (mine !== this.token) return;
           buffers[stem] = await this.context.decodeAudioData(bytes);
           if (mine !== this.token) return;
-          this.progress += 1 / STEMS.length;
+          this.progress += 1 / this.stems.length;
           this.onChange();
         }),
       );
       if (mine !== this.token) return false;
       this.buffers = buffers;
       this.seconds = seconds;
-      this.skip = Object.fromEntries(STEMS.map((stem) => [stem, paddingOf(buffers[stem].duration, seconds)]));
+      this.skip = Object.fromEntries(this.stems.map((stem) => [stem, paddingOf(buffers[stem].duration, seconds)]));
       this.offset = Math.min(this.offset, seconds);
       this.loading = false;
       if (this.resumeAfterLoad) this.start();
@@ -98,7 +99,7 @@ export class Player {
   start() {
     if (this.offset >= this.seconds - 0.05) this.offset = 0;
     const at = this.context.currentTime + START_DELAY;
-    this.sources = STEMS.map((stem) => {
+    this.sources = this.stems.map((stem) => {
       const source = this.context.createBufferSource();
       source.buffer = this.buffers[stem];
       source.connect(this.gains[stem]);

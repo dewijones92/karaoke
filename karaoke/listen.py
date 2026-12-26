@@ -1,11 +1,13 @@
 """Two Mandarin speech recognisers write down what they hear, one line of the song at a time."""
 import hashlib
+import re
 import tarfile
 import urllib.request
 from difflib import SequenceMatcher
 from pathlib import Path
 
 RATE = 16000
+NEAR = [{"n", "l"}, {"z", "zh"}, {"c", "ch"}, {"s", "sh"}, {"b", "p"}, {"d", "t"}, {"g", "k"}, {"j", "q", "x"}, {"f", "h"}]
 MODELS = "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/"
 FOLDER = Path.home() / ".cache" / "karaoke-listeners"
 LISTENERS = {
@@ -46,6 +48,28 @@ def syllables(text):
     from pypinyin import lazy_pinyin
 
     return lazy_pinyin("".join(c for c in text if "\u4e00" <= c <= "\u9fff"), v_to_u=False)
+
+
+def split(reading):
+    first = re.match(r"[zcs]h|[bpmfdtnlgkhjqxrzcsyw]?", reading)[0]
+    return first, reading[len(first) :]
+
+
+def alike(one, other):
+    """From 0 to 1: half for the start of the syllable, half for the rest, and half of each for a near miss."""
+    (first, rest), (first2, rest2) = split(one), split(other)
+    start = 0.5 if first == first2 else 0.25 if any(first in near and first2 in near for near in NEAR) else 0
+    same_shape = rest and rest2 and (rest.rstrip("ng") == rest2.rstrip("ng") or rest[-2:] == rest2[-2:])
+    return start + (0.5 if rest == rest2 else 0.25 if same_shape else 0)
+
+
+def closeness(want, got):
+    """From 0 to 1, how much two rows of syllables sound the same when they are laid beside each other as well as possible."""
+    best = [[0.0] * (len(got) + 1) for _ in range(len(want) + 1)]
+    for i, one in enumerate(want, 1):
+        for j, other in enumerate(got, 1):
+            best[i][j] = max(best[i - 1][j], best[i][j - 1], best[i - 1][j - 1] + alike(one, other))
+    return 2 * best[-1][-1] / max(1, len(want) + len(got))
 
 
 def recognised(want, got):

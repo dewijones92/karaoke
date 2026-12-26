@@ -8,6 +8,7 @@ const LINE_LEAD = 3.4;
 const LINE_LINGER = 0.35;
 const GAP = 6;
 const DAYLIGHT = 0.34;
+const PAUSE_IN_LINE = 0.55;
 
 const SPACES = { " ": 0.28, "・": 0.8 };
 
@@ -107,7 +108,13 @@ export class Stage {
     const shape = (line) => {
       ctx.font = `600 ${unit * 0.37}px ${LATIN}`;
       const cells = line.syllables.map((s) => Math.max(unit * 1.07, ctx.measureText(s.pinyin).width + unit * 0.13));
-      return { cells, width: cells.reduce((a, b) => a + b, 0) };
+      let width = 0;
+      const starts = line.syllables.map((s, index) => {
+        const start = width + (s.gap ? unit * PAUSE_IN_LINE : 0);
+        width = start + cells[index];
+        return start;
+      });
+      return { cells, starts, width };
     };
     const shapes = this.lines.map(shape);
     const widest = Math.max(...shapes.map((s) => s.width)) / unit;
@@ -118,7 +125,7 @@ export class Stage {
       key,
       tall,
       size,
-      shapes: shapes.map((s) => ({ cells: s.cells.map((c) => c * scale), width: s.width * scale })),
+      shapes: shapes.map((s) => ({ cells: s.cells.map((c) => c * scale), starts: s.starts.map((c) => c * scale), width: s.width * scale })),
       left: width * (tall ? 0.035 : 0.075),
       right: width * (tall ? 0.965 : 0.875),
       row: size * (tall ? 1.9 : 1.62),
@@ -132,7 +139,7 @@ export class Stage {
     const shape = layout.shapes[item.index];
     const x = item.line.slot === 0 ? layout.left : layout.right - shape.width;
     const y = height - lift - layout.bottom - layout.row * (item.line.slot === 0 ? 2 : 1);
-    return { x, y, width: shape.width, height: layout.row, cells: shape.cells, size: layout.size };
+    return { x, y, width: shape.width, height: layout.row, cells: shape.cells, starts: shape.starts, size: layout.size };
   }
 
   dots(box, line) {
@@ -162,9 +169,8 @@ export class Stage {
       ctx.textBaseline = "alphabetic";
       const fill = state === "wait" ? "#ffffff" : "#1726d8";
       const edge = state === "wait" ? "#07070f" : "#ffffff";
-      let x = pad;
       item.line.syllables.forEach((syllable, index) => {
-        const middle = x + box.cells[index] / 2;
+        const middle = pad + box.starts[index] + box.cells[index] / 2;
         const draw = (font, text, y, thick) => {
           ctx.font = font;
           if (state === "sung") {
@@ -180,7 +186,6 @@ export class Stage {
         };
         draw(`600 ${box.size * 0.37}px ${LATIN}`, syllable.pinyin, pad + box.size * 0.36, box.size * 0.075);
         draw(`900 ${box.size}px ${SANS}`, syllable.char, pad + box.size * 1.36, box.size * 0.125);
-        x += box.cells[index];
       });
       return canvas;
     });
@@ -287,11 +292,18 @@ export class Stage {
     ctx.fillText(text, x, y);
   }
 
+  card(ctx, width, height) {
+    const size = Math.min(height * 0.17, (width * 0.86) / [...this.timing.title.zh].length);
+    ctx.font = `400 100px ${ROUND}`;
+    const small = Math.min(size * 0.32, (width * 92) / ctx.measureText(this.timing.credit.zh).width);
+    ctx.font = `400 ${small}px ${ROUND}`;
+    return { size, small, creditWidth: ctx.measureText(this.timing.credit.zh).width };
+  }
+
   drawCard(ctx, width, height, time, end) {
     const opacity = Math.min(ease((time - CARD.from) / 1.2), ease((end - time) / 0.9));
     if (opacity <= 0) return;
-    const title = [...this.timing.title.zh];
-    const size = Math.min(height * 0.17, (width * 0.86) / title.length);
+    const { size, small } = this.card(ctx, width, height);
     ctx.globalAlpha = opacity;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
@@ -299,9 +311,9 @@ export class Stage {
     ctx.font = `400 ${size}px ${ROUND}`;
     ctx.shadowColor = "rgba(255, 206, 120, 0.55)";
     ctx.shadowBlur = size * 0.35;
-    this.outlined(ctx, title.join(""), width / 2, y, size * 0.09, "#fff6dc");
+    this.outlined(ctx, this.timing.title.zh, width / 2, y, size * 0.09, "#fff6dc");
     ctx.shadowBlur = 0;
-    ctx.font = `400 ${size * 0.32}px ${ROUND}`;
+    ctx.font = `400 ${small}px ${ROUND}`;
     this.outlined(ctx, this.timing.credit.zh, width / 2, y + size * 0.96, size * 0.05, "#ffe2a6");
     ctx.globalAlpha = 1;
   }
@@ -341,10 +353,9 @@ export class Stage {
     const sprite = this.sprite(item, box);
     const sweep = sweepAt(item.line, time);
     const whole = Math.floor(sweep);
-    const done = box.cells.slice(0, whole).reduce((a, b) => a + b, 0) + (sweep - whole) * (box.cells[whole] ?? 0);
     const x = box.x - sprite.pad;
     const y = box.y - sprite.pad;
-    const edge = sweep === 0 ? 0 : sweep >= box.cells.length ? sprite.wait.width : sprite.pad + done;
+    const edge = sweep === 0 ? 0 : sweep >= box.cells.length ? sprite.wait.width : sprite.pad + box.starts[whole] + (sweep - whole) * box.cells[whole];
     ctx.globalAlpha = item.opacity;
     if (edge < sprite.wait.width) {
       ctx.save();
@@ -396,7 +407,8 @@ export class Stage {
       this.outlined(ctx, this.words.thanks, width / 2, floor - size * 1.65, size * 0.1, "#fff6dc");
       ctx.shadowBlur = 0;
       ctx.font = `400 ${size * 0.27}px ${ROUND}`;
-      [this.words.endVoice, this.words.endPiano].forEach((credit, index) => {
+      const credits = this.timing.stems.includes("vocals") ? [this.words.endVoice, this.words.endPiano] : [this.words.endPiano];
+      credits.forEach((credit, index) => {
         this.outlined(ctx, credit, width / 2, floor - size * (0.75 - index * 0.42), size * 0.05, "#ffe2a6");
       });
     } else {

@@ -3,11 +3,13 @@ import json
 import re
 import unicodedata
 from dataclasses import dataclass
+from fractions import Fraction
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 DEGREE = {"1": 0, "2": 2, "3": 4, "4": 5, "5": 7, "6": 9, "7": 11}
 BREATH_BEATS = 0.22
+GAP = "|"
 
 
 @dataclass
@@ -30,22 +32,27 @@ def degree_to_midi(token):
     return 60 + DEGREE[match[2]] + shift + 12 * octaves
 
 
-def parse_bar(text, start, section, beats):
-    notes, at = [], 0.0
+def parse_bar(text, start, section, beats, before=None):
+    notes, at = [], Fraction(0)
     for token in text.split():
         name, _, length = token.partition(":")
-        length = float(length)
-        if name != "r":
+        length = Fraction(length)
+        if name == "-":
+            held = notes[-1] if notes else before
+            if held is None or abs(held.beat + held.length - start - at) > 1e-6:
+                raise ValueError(f"no note to hold on to at beat {float(at)} of bar '{text}' in {section}")
+            held.length += float(length)
+        elif name != "r":
             sung = "*" not in name
             mordent = "~" in name
             name = name.replace("*", "").replace("~", "")
             grace, _, main = name.rpartition("/")
             notes.append(
-                Note(start + at, length, degree_to_midi(main), degree_to_midi(grace) if grace else None, mordent, sung, section)
+                Note(float(start + at), float(length), degree_to_midi(main), degree_to_midi(grace) if grace else None, mordent, sung, section)
             )
         at += length
-    if abs(at - beats) > 1e-9:
-        raise ValueError(f"bar '{text}' in {section} lasts {at} beats, not {beats}")
+    if at != beats:
+        raise ValueError(f"bar '{text}' in {section} lasts {float(at)} beats, not {beats}")
     return notes
 
 
@@ -77,6 +84,7 @@ class Song:
         self.data = json.loads((self.folder / "song.json").read_text("utf8"))
         self.id = self.data["id"]
         self.beats_per_bar = self.data["beatsPerBar"]
+        self.stems = [*(["vocals"] if self.data.get("voice") else []), "piano", "guide"]
         self.bars, self.notes, self.extras, self.section_starts, self.count_in_beats = [], [], [], {}, []
         for section in self.data["sections"]:
             if len(section["bars"]) != len(section["chords"]):
@@ -87,7 +95,7 @@ class Song:
             first = len(self.bars)
             for index, (bar, chords) in enumerate(zip(section["bars"], section["chords"])):
                 start = len(self.bars) * self.beats_per_bar
-                self.notes += parse_bar(bar, start, section["id"], self.beats_per_bar)
+                self.notes += parse_bar(bar, start, section["id"], self.beats_per_bar, self.notes[-1] if self.notes else None)
                 self.bars.append({"section": section["id"], "index": index, "chords": chords.split(), "energy": section["energy"], "texture": section["texture"]})
             for extra in section.get("extra", []):
                 self.extras += parse_bar(extra["notes"], (first + extra["bar"]) * self.beats_per_bar, section["id"], self.beats_per_bar)
@@ -101,13 +109,15 @@ class Song:
         for line in self.data["lines"]:
             syllables = []
             tokens, readings = line["text"].split(), line["pinyin"].split()
+            gaps = {index - order for order, index in enumerate(i for i, token in enumerate(tokens) if token == GAP)}
+            tokens = [token for token in tokens if token != GAP]
             if len(tokens) != len(readings):
                 raise ValueError(f"{line['text']}: {len(tokens)} characters but {len(readings)} readings")
-            for token, reading in zip(tokens, readings):
+            for index, (token, reading) in enumerate(zip(tokens, readings)):
                 count = 1 + token.count("~")
                 if at + count > len(sung):
                     raise ValueError(f"no note left for {token} in {line['text']}")
-                syllables.append({"char": token.replace("~", ""), "pinyin": unicodedata.normalize("NFC", reading), "notes": sung[at : at + count]})
+                syllables.append({"char": token.replace("~", ""), "pinyin": unicodedata.normalize("NFC", reading), "notes": sung[at : at + count], "gap": index in gaps})
                 at += count
             lines.append({"picture": line["picture"], "syllables": syllables})
         if at != len(sung):
@@ -115,7 +125,7 @@ class Song:
         for index, line in enumerate(lines):
             last = line["syllables"][-1]["notes"][-1]
             next_beat = lines[index + 1]["syllables"][0]["notes"][0].beat if index + 1 < len(lines) else self.end_beat
-            line["release"] = min(last.beat + last.length, next_beat - BREATH_BEATS)
+            line["release"] = min(last.beat + last.length, max(next_beat - BREATH_BEATS, last.beat + last.length / 2))
         return lines
 
     def keep_tempo_while_sung(self):
@@ -141,7 +151,7 @@ class Song:
     def count_in(self, first_beat, previous_release):
         if first_beat - previous_release >= 4:
             return 4
-        opens_section = any(0 <= start - first_beat <= 1 for start in self.count_in_beats)
+        opens_section = any(0 <= start - first_beat < self.beats_per_bar for start in self.count_in_beats)
         return 3 if opens_section else 0
 
     def timing(self):
@@ -167,6 +177,7 @@ class Song:
                             "pinyin": s["pinyin"],
                             "start": at(s["notes"][0].beat),
                             "end": at(self.syllable_end(line, i)),
+                            **({"gap": True} if s["gap"] else {}),
                             "notes": [[at(n.beat), at(min(n.beat + n.length, self.syllable_end(line, i))), n.pitch] for n in s["notes"]],
                         }
                         for i, s in enumerate(line["syllables"])
@@ -185,6 +196,7 @@ class Song:
             "title": self.data["title"],
             "credit": self.data["credit"],
             "tonic": self.data["tonic"],
+            "stems": self.stems,
             "keys": self.data["keys"],
             "pictures": self.data["pictures"],
             "speeds": speeds,

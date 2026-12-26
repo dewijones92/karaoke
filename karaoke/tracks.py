@@ -24,11 +24,11 @@ def level(audio, target):
 
 
 def together(tracks):
-    parts = {"vocals": tracks["vocals"], "piano": tracks["piano"], "guide": tracks["guide"]}
-    parts = {name: level(audio, LOUDNESS[name]) for name, audio in parts.items()}
+    parts = {name: level(audio, LOUDNESS[name]) for name, audio in tracks.items()}
+    voice = parts.get("vocals", np.zeros_like(parts["piano"]))
     loudest = max(
-        np.abs(parts["vocals"] + parts["piano"] + GUIDE_SHARE * parts["guide"]).max(),
-        np.abs(parts["vocals"].mean(axis=0) + parts["piano"] + GUIDE_SHARE * parts["guide"].mean(axis=0)).max(),
+        np.abs(voice + parts["piano"] + GUIDE_SHARE * parts["guide"]).max(),
+        np.abs(voice.mean(axis=0) + parts["piano"] + GUIDE_SHARE * parts["guide"].mean(axis=0)).max(),
     )
     trim = min(1.0, CEILING / loudest)
     return {name: (audio * trim).astype("float32") for name, audio in parts.items()}, trim
@@ -44,17 +44,22 @@ def mp3(audio, path, rate, title=None):
     subprocess.run([*command, "-c:a", "libmp3lame", "-b:a", rate, str(path)], input=audio.T.astype("<f4").tobytes(), check=True)
 
 
-def make(song, name, home, voice, out, seed=1):
+def sung(song, name, home, voice, seed):
     speed, key = variant(name)
-    total = song.samples(speed, RATE)
     dry = Path(voice) / f"{name}.dry.wav"
     if not dry.exists():
         sing(song, speed, key, home, voice, seed)
     wet = Path(voice) / f"{name}.wet.wav"
     if not wet.exists():
-        finish(dry, home, wet, total)
+        finish(dry, home, wet, song.samples(speed, RATE))
+    return soundfile.read(wet, dtype="float32", always_2d=True)[0].T
+
+
+def make(song, name, home, voice, out, seed=1):
+    speed, key = variant(name)
+    total = song.samples(speed, RATE)
     tracks = {
-        "vocals": soundfile.read(wet, dtype="float32", always_2d=True)[0].T,
+        **({"vocals": sung(song, name, home, voice, seed)} if "vocals" in song.stems else {}),
         "piano": piano.render(arrange.backing(song, speed, key), total),
         "guide": piano.render(arrange.guide(song, speed, key), total, wet=0.12),
     }
@@ -63,13 +68,16 @@ def make(song, name, home, voice, out, seed=1):
         raise RuntimeError(f"{name}: tracks differ in length: {lengths}, expected {total}")
     tracks, trim = together(tracks)
     out = Path(out)
-    mp3(tracks["vocals"].mean(axis=0), out / "audio" / f"{name}.vocals.mp3", "96k")
+    if "vocals" in tracks:
+        mp3(tracks["vocals"].mean(axis=0), out / "audio" / f"{name}.vocals.mp3", "96k")
     mp3(tracks["piano"], out / "audio" / f"{name}.piano.mp3", "160k")
     mp3(tracks["guide"].mean(axis=0), out / "audio" / f"{name}.guide.mp3", "80k")
     facts = {"samples": total, "trimDb": round(20 * np.log10(trim), 2), "peaks": {track: round(float(np.abs(audio).max()), 3) for track, audio in tracks.items()}}
     if (speed, key) == ("normal", 0):
         title = song.data["title"]["zh"]
-        mixes = {"vocals": tracks["vocals"] + tracks["piano"], "karaoke": tracks["piano"] + GUIDE_SHARE * tracks["guide"]}
+        mixes = {"karaoke": tracks["piano"] + GUIDE_SHARE * tracks["guide"]}
+        if "vocals" in tracks:
+            mixes["vocals"] = tracks["vocals"] + tracks["piano"]
         for mix, audio in mixes.items():
             loud = level(audio, -15.0)
             loud *= min(1.0, 10 ** (-1 / 20) / np.abs(loud).max())

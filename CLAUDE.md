@@ -25,10 +25,16 @@ https://dewijones92.github.io/karaoke/. [`README.md`](README.md) says how to add
 
 - GitHub Actions builds, tests and lints. The full site is the `site` artifact of a run, frames of the film are in `frames`, and screenshots
   of the page are in `screens-*`. Look at them after any change to how things look.
-- The voice and the film are the slow parts and are cached. The voice is sung again when `song.json`, `chiaki.py` or `score.py` changes.
+- The voice and the film are the slow parts and are cached. The voice is sung again when the singer would get other notes, words or
+  settings, or when `chiaki.py` changes (`voice_key` in `karaoke/plan.py`). A new picture or chord does not touch it.
+- **Versions**: Renovate raises everything in `requirements*.txt`, `package.json` and the workflows. Two are pinned by hand on purpose:
+  OpenUtau in `build.yml`, because a new version changes the voice, and `FONTS_COMMIT` in `karaoke/site.py`. After changing OpenUtau,
+  listen to every song.
+- The whole site must stay under 700 MB (`karaoke/weigh.py`). GitHub Pages takes 1 GB. The films are the heavy part.
 - `Gate (lint, unit, singing, film, browser)` is the one check to require. It passes only when every other job of the build
   did, however many songs there are.
-- A merge to `main` publishes to GitHub Pages.
+- A merge to `main` publishes to GitHub Pages, and then `Look at the published site` tries every song at the real address. That job is
+  not part of the gate: when it fails, the page is already public, so look at once.
 
 ## Paid for already
 
@@ -43,6 +49,14 @@ https://dewijones92.github.io/karaoke/. [`README.md`](README.md) says how to add
   line at a time, and believe a mistake only when two of them make it.
 - **Moving a mouse shows the full-screen controls, and then the click arrives.** A click that toggles would hide them again at once. A click
   within 0.6 s of showing them does nothing more.
+- **The speech recognisers know famous songs by heart.** Of `moon` both of them miss 1% to 3% of the syllables. When the same singer sang
+  the same tune with the words of `moon` shuffled, both missed 33%. So counting missed syllables says little about words they cannot know, and
+  it only stops the build for a famous song (`"listenersKnowIt": true`).
+- **What works for every song is how a line sounds next to the other lines.** From 0 to 1, `moon` is 0.98 to 1.00 like its own words, shuffled `moon`
+  0.79, and 34 trial takes of `reasons` and `westsea` 0.76 to 0.86. Other lines of the same song score 0.25 to 0.32. A take needs 0.70,
+  and at most one line in ten may sound more like another line (the worst trial take had one in twenty).
+- **The owner listened to one trial version** of `reasons` (normal, lower key) and of `westsea` (normal, middle key) and was happy. That was a general
+  impression, not a check of every word.
 - **The singer never sings a song the same way twice**, also with the same seed. The build measures every take by the same limits
   and sings again after a bad one, three takes at most. Do not loosen a limit for a bad take.
 - **A retake is luck, not a cure.** In `moon`, 也真 in 我的情也真 and 我的愛也真 is sung unclearly in most versions. The slow, low version failed

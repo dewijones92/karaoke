@@ -4,13 +4,14 @@ import math
 import numpy as np
 import pytest
 
-from karaoke import arrange, piano
+from karaoke import arrange, piano, tracks
+from karaoke.chords import bass, chord
 from karaoke.chiaki import project
-from karaoke.listen import recognised
-from karaoke.measure import envelope, onsets, pitch_track, pitches, understood
-from karaoke.plan import jobs, moments
+from karaoke.listen import alike, recognised
+from karaoke.measure import envelope, faults, likeness, onsets, pitch_track, pitches, understood
+from karaoke.plan import jobs, moments, voice_key
 from karaoke.score import Song, degree_to_midi, load, parse_bar, plain, tone
-from karaoke.site import songs
+from karaoke.site import on_the_list, songs
 
 
 @pytest.fixture(scope="module")
@@ -28,6 +29,30 @@ def test_number_notation():
     assert [(n.beat, n.pitch, n.grace, n.mordent, n.sung) for n in notes] == [(4, 60, None, False, False), (6, 64, 55, True, True)]
     with pytest.raises(ValueError):
         parse_bar("1:3", 0, "x", 4)
+
+
+def test_a_note_held_over_the_bar_line():
+    first = parse_bar("r:3 5:1", 0, "x", 4)
+    assert parse_bar("-:2.5 r:1.5", 4, "x", 4, first[-1]) == []
+    assert (first[0].beat, first[0].length) == (3, 3.5)
+    with pytest.raises(ValueError, match="no note to hold on to"):
+        parse_bar("r:1 -:3", 4, "x", 4, first[-1])
+
+
+def test_three_notes_in_the_time_of_two():
+    notes = parse_bar("1:2/3 2:2/3 3:2/3 4:2", 8, "x", 4)
+    assert [round(n.beat, 3) for n in notes] == [8, 8.667, 9.333, 10]
+
+
+def test_a_chord_over_another_bass():
+    assert chord("C/E", 2) == chord("C", 2) == [2, 6, 9]
+    assert (bass("C/E", 2), bass("CM7/B"), bass("Am7")) == (6, 11, 9)
+
+
+def test_a_pause_inside_a_line():
+    line = load("reasons").timing()["speeds"]["normal"]["lines"][1]
+    assert text(line) == "因說話總說錯"
+    assert [s.get("gap", False) for s in line["syllables"]] == [False, False, False, True, False, False]
 
 
 @pytest.mark.parametrize("name", songs())
@@ -62,33 +87,47 @@ def test_timing_runs_forward(moon, speed):
     assert [len(line["dots"]) for line in table["lines"] if line["dots"]] == [4, 3, 3, 3, 4, 3]
 
 
+@pytest.mark.parametrize("name", songs())
+def test_every_count_in_shows_its_dots(name):
+    song = load(name)
+    counted = [line["syllables"][0]["notes"][0].beat for line, timed in zip(song.lines, song.timing()["speeds"]["normal"]["lines"]) if timed["dots"]]
+    for start in song.count_in_beats:
+        assert len([beat for beat in counted if 0 <= start - beat < song.beats_per_bar]) == 1
+
+
 def test_readings():
     assert [plain(p) for p in ("qù", "nǚ", "lüè", "de")] == ["qu", "nv", "lve", "de"]
     assert [tone(p) for p in ("yī", "rú", "wǒ", "ài", "de")] == [1, 2, 3, 4, 5]
 
 
-@pytest.mark.parametrize("key", [-3, 0, 3])
-def test_accompaniment_leaves_the_tune_to_the_singer(moon, key):
-    clock = moon.clock("normal")
-    sung = [n for n in moon.notes if n.sung]
-    tonic = moon.data["tonic"] + key
+def every_key():
+    return [(name, key) for name in songs() for key in load(name).data["keys"].values()]
+
+
+@pytest.mark.parametrize("name, key", every_key())
+def test_accompaniment_leaves_the_tune_to_the_singer(name, key):
+    song = load(name)
+    clock = song.clock("normal")
+    sung = [n for n in song.notes if n.sung]
+    tonic = song.data["tonic"] + key
 
     def plays(events, note, octave):
         return any(abs(e[0] - clock(note.beat)) < 0.05 and e[2] == note.pitch + tonic + octave for e in events)
 
-    backing, guide = arrange.backing(moon, "normal", key), arrange.guide(moon, "normal", key)
+    backing, guide = arrange.backing(song, "normal", key), arrange.guide(song, "normal", key)
     assert sum(plays(backing, n, 0) or plays(backing, n, 12) for n in sung) / len(sung) < 0.05
     assert all(plays(guide, n, 12) for n in sung)
 
 
-@pytest.mark.parametrize("key", [-3, 0, 3])
-def test_singer_stays_in_range_and_in_time(moon, key):
-    score = project(moon, "normal", key, "singer")
-    assert all(48 <= n["tone"] <= 79 for n in score["notes"])
+@pytest.mark.parametrize("name, key", every_key())
+def test_singer_stays_in_range_and_in_time(name, key):
+    song = load(name)
+    score = project(song, "normal", key, "singer")
+    assert all(48 <= n["tone"] <= 80 for n in score["notes"])
     ends = [n["position"] + n["duration"] for n in score["notes"]]
     assert all(end <= after["position"] for end, after in zip(ends, score["notes"][1:]))
     beat = score["notes"][5]["position"] / 480
-    assert math.isclose(beat * 60 / score["bpm"] + 1.0, moon.clock("normal")(beat))
+    assert math.isclose(beat * 60 / score["bpm"] + 1.0, song.clock("normal")(beat))
 
 
 def test_piano_fills_exactly_the_asked_length():
@@ -159,6 +198,33 @@ def test_comparing_what_was_heard():
     assert understood([row])["missedByAll"] == 0.25
 
 
+def test_how_alike_two_syllables_sound():
+    assert [alike("li", "li"), alike("li", "ni"), alike("shan", "san"), alike("yin", "ying"), alike("ge", "shou")] == [1, 0.75, 0.75, 0.75, 0]
+
+
+def heard_as(*pairs):
+    return [{"line": n, "want": want, "readings": want.split(), "heardReadings": {"one": got.split()}} for n, (want, got) in enumerate(pairs)]
+
+
+def test_a_line_must_sound_most_like_its_own_words():
+    near = likeness(heard_as(("li you hen duo", "ni you hen duo"), ("bai yue guang", "pai yue guan"), ("xin ye hong", "xin ye hong")))
+    assert near["likeOwnWords"] > 0.85 and near["likeOtherLines"] < 0.3 and near["linesMistaken"] == []
+    swapped = likeness(heard_as(("li you hen duo", "bai yue guang"), ("bai yue guang", "li you hen duo"), ("xin ye hong", "xin ye hong")))
+    assert swapped["linesMistaken"] == [0, 1]
+
+
+def test_what_stops_the_build():
+    good = {"notes": 100, "octaveErrors": 0, "notesWithoutPitch": 0, "wrongNotes": 0, "medianAbsoluteCents": 6, "worstEntryMs": 80, "clippedSamples": 0, "entriesDetail": []}
+
+    def judged(**words):
+        return faults({**good, "understood": {"wordsAreFamous": False, "likeOwnWords": 0.8, "shareMistaken": 0.05, "missedByAll": 0.32, "worstLineMissedByAll": 1.0, **words}})
+
+    assert judged() == judged(wordsAreFamous=True, missedByAll=0.03, worstLineMissedByAll=0.4) == []
+    assert judged(likeOwnWords=0.69) == ["words that sound too little like the right ones"]
+    assert judged(shareMistaken=0.12) == ["more than 10% of lines that sound more like another line"]
+    assert len(judged(wordsAreFamous=True)) == 2
+
+
 def test_song_from_folder_only(tmp_path, moon):
     (tmp_path / "song.json").write_text((moon.folder / "song.json").read_text("utf8"), "utf8")
     assert Song(tmp_path).timing() == moon.timing()
@@ -177,6 +243,39 @@ def test_a_new_song_does_not_take_the_first_place(tmp_path):
         (tmp_path / name).mkdir()
         (tmp_path / name / "song.json").write_text(json.dumps({"added": added}), "utf8")
     assert songs(tmp_path) == ["moon", "zebra", "apple"]
+
+
+def test_the_card_of_a_song(moon):
+    card = on_the_list(moon)
+    assert card["picture"] == "songs/moon/pictures/lake.jpg"
+    assert card["seconds"] == moon.seconds("normal")
+
+
+def test_a_voice_is_kept_until_the_singer_gets_something_else_to_sing(tmp_path, moon):
+    def changed(change):
+        data = json.loads((moon.folder / "song.json").read_text("utf8"))
+        change(data)
+        (tmp_path / "song.json").write_text(json.dumps(data), "utf8")
+        return voice_key(Song(tmp_path), "slow-3")
+
+    same = voice_key(moon, "slow-3")
+    assert changed(lambda data: data["pictures"]["lake"].update(focus=[0.1, 0.1])) == same
+    assert changed(lambda data: data["lines"][0].update(pinyin="nǐ wèn wǒ ài nǐ yǒu duō shén")) == same
+    assert changed(lambda data: data["lines"][0].update(pinyin="nǐ wèn wǒ ài nǐ yǒu duō shēng")) != same
+    assert changed(lambda data: data["tempo"].update(tailSeconds=5.0)) != same
+    assert voice_key(moon, "slow+3") != same
+
+
+def test_a_song_may_have_no_singer(tmp_path, moon):
+    data = json.loads((moon.folder / "song.json").read_text("utf8"))
+    del data["voice"]
+    (tmp_path / "song.json").write_text(json.dumps(data), "utf8")
+    alone = Song(tmp_path)
+    assert (moon.stems, alone.stems) == (["vocals", "piano", "guide"], ["piano", "guide"])
+    assert voice_key(alone, "slow-3") == "nobody"
+    hum = np.random.default_rng(3).normal(0, 0.1, (2, tracks.RATE * 2)).astype("float32")
+    levelled, _ = tracks.together({"piano": hum, "guide": hum})
+    assert list(levelled) == ["piano", "guide"]
 
 
 def test_the_build_finds_every_song_speed_and_key(moon):

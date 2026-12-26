@@ -2,6 +2,5 @@ numpy==2.2.6
 scipy==1.15.3
 soundfile==0.13.1
 pyloudnorm==0.1.1
-fonttools[woff]==4.60.1
-pillow==11.3.0
-pytest==8.4.2
+fonttools[woff]==4.60.2
+pytest==9.0.3

@@ -1,6 +1,6 @@
 import { STRINGS } from "./strings.js";
 import { Stage } from "./stage.js";
-import { Player, STEMS, sameBeat } from "./player.js";
+import { Player, sameBeat } from "./player.js";
 
 const FULL_VOLUME = 80;
 const HIDE_AFTER = 3500;
@@ -39,9 +39,56 @@ const loadImage = (address) =>
     image.src = address;
   });
 
+const label = (language) => {
+  const words = STRINGS[language];
+  document.documentElement.lang = language === "zh" ? "zh-Hant-TW" : "en";
+  for (const element of document.querySelectorAll("[data-text]")) element.textContent = words[element.dataset.text];
+  for (const button of document.querySelectorAll(".language")) {
+    button.textContent = words.other;
+    button.setAttribute("aria-label", words.otherLabel);
+  }
+};
+
+const onLanguage = (state, write) => {
+  for (const button of document.querySelectorAll(".language")) {
+    button.addEventListener("click", () => {
+      state.language = state.language === "zh" ? "en" : "zh";
+      saved.write("language", state.language);
+      write();
+    });
+  }
+};
+
+const card = (song, language) => {
+  const link = Object.assign(document.createElement("a"), { href: `?song=${encodeURIComponent(song.id)}` });
+  const picture = Object.assign(document.createElement("img"), { src: song.picture, alt: "", width: 1344, height: 756 });
+  const words = document.createElement("span");
+  const title = Object.assign(document.createElement("strong"), { textContent: song.title[language] });
+  words.append(title, Object.assign(document.createElement("small"), { className: "length", textContent: `⏱️ ${clockText(song.seconds)}` }));
+  link.append(picture, words);
+  return link;
+};
+
+function chooseSong(songs) {
+  const state = { language: saved.read("language", "zh") };
+  const write = () => {
+    label(state.language);
+    document.title = STRINGS[state.language].page;
+    $("#list .cards").replaceChildren(...songs.map((song) => card(song, state.language)));
+  };
+  $("#app").hidden = true;
+  $("#list").hidden = false;
+  onLanguage(state, write);
+  write();
+  document.documentElement.dataset.ready = "yes";
+  log("song list", songs.length);
+}
+
 async function main() {
   const list = await (await fetchOk("songs/index.json")).json();
-  const wanted = new URLSearchParams(location.search).get("song");
+  const asked = new URLSearchParams(location.search);
+  if (asked.has("songs")) return chooseSong(list.songs);
+  const wanted = asked.get("song");
   const id = (list.songs.find((each) => each.id === wanted) ?? list.songs[0]).id;
   const base = `songs/${id}`;
   const song = await (await fetchOk(`${base}/song.json`)).json();
@@ -67,12 +114,15 @@ async function main() {
   const player = new Player({
     createContext: () => new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 44100, latencyHint: "playback" }),
     fetchStem: async (name, stem) => (await fetchOk(`${base}/audio/${name}.${stem}.mp3`)).arrayBuffer(),
+    stems: song.stems,
     onChange: () => refresh(),
   });
-  STEMS.forEach((stem) => {
+  song.stems.forEach((stem) => {
     const row = $(`.fader[data-stem="${stem}"]`);
     player.volumes[stem] = Number(row.querySelector("input").value) / FULL_VOLUME;
   });
+
+  document.documentElement.classList.toggle("no-singer", !song.stems.includes("vocals"));
 
   const table = () => song.speeds[state.speed];
   let loadedVariant = null;
@@ -209,26 +259,15 @@ async function main() {
   };
 
   const write = () => {
-    document.documentElement.lang = state.language === "zh" ? "zh-Hant-TW" : "en";
+    label(state.language);
     document.title = `${song.title[state.language]}｜${words().page}`;
-    for (const element of document.querySelectorAll("[data-text]")) element.textContent = words()[element.dataset.text];
-    $("#language").textContent = words().other;
-    $("#language").setAttribute("aria-label", words().otherLabel);
     $("#seek").setAttribute("aria-label", words().seek);
     $("#song-credit").textContent = `${song.title[state.language]}　${song.credit[state.language]}`;
-    STEMS.forEach((stem) => {
+    song.stems.forEach((stem) => {
       const row = $(`.fader[data-stem="${stem}"]`);
       row.querySelector(".switch").setAttribute("aria-label", words()[stem]);
       row.querySelector("input").setAttribute("aria-label", `${words()[stem]} ${words().mixer}`);
     });
-    $("#songs").hidden = list.songs.length < 2;
-    $("#songs .files").replaceChildren(
-      ...list.songs.map((each) => {
-        const link = Object.assign(document.createElement("a"), { href: `?song=${encodeURIComponent(each.id)}`, textContent: each.title[state.language] });
-        if (each.id === id) link.setAttribute("aria-current", "page");
-        return link;
-      }),
-    );
     const files = $("#downloads .files");
     files.replaceChildren(
       ...song.downloads.map((file) => {
@@ -252,7 +291,7 @@ async function main() {
     const status = state.trouble ? words().failed : loading ? `${words().loading} ${Math.round((player.progress ?? 0) * 100)}%` : state.imageTrouble ? words().noPictures : "";
     $("#status").hidden = !status;
     $("#status").textContent = status;
-    STEMS.forEach((stem) => {
+    song.stems.forEach((stem) => {
       const control = $(`.fader[data-stem="${stem}"] .switch`);
       control.setAttribute("aria-checked", String(!player.muted[stem]));
       const label = document.createElement("span");
@@ -308,11 +347,6 @@ async function main() {
   $("#start").addEventListener("click", begin);
   $("#play").addEventListener("click", toggle);
   $("#full").addEventListener("click", toggleFull);
-  $("#language").addEventListener("click", () => {
-    state.language = state.language === "zh" ? "en" : "zh";
-    saved.write("language", state.language);
-    write();
-  });
   canvas.addEventListener("click", () => {
     if (!immersive()) return toggle();
     if (document.documentElement.classList.contains("quiet") || !player.playing) showBar();
@@ -357,6 +391,7 @@ async function main() {
     requestAnimationFrame(frame);
   };
 
+  onLanguage(state, write);
   write();
   const names = Object.keys(song.pictures);
   const first = song.speeds.normal.pictures[0].picture;

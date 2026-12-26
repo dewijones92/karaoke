@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { Player, paddingOf, sameBeat } from "../../web/player.js";
-import { arrangeLines, dotsAt, linesOnScreen, pictureAt, sweepAt } from "../../web/stage.js";
+import { Stage, arrangeLines, dotsAt, linesOnScreen, pictureAt, sweepAt } from "../../web/stage.js";
 import { STRINGS } from "../../web/strings.js";
 
 const line = (start, count = 2, dots = []) => ({
@@ -31,6 +31,16 @@ test("the next line is on screen before it is sung, and never two in one place",
     assert.equal(new Set(slots).size, slots.length, `at ${time}`);
   }
   for (const l of lines) assert.ok(linesOnScreen(lines, l.start - 0.7).some((s) => s.line === l));
+});
+
+test("a pause inside a line leaves room before the next word", () => {
+  const paused = line(10, 3);
+  paused.syllables[2].gap = true;
+  const stage = new Stage({ timing: { speeds: { normal: { lines: [paused] } } }, speed: "normal" });
+  const { starts, cells, width } = stage.measure({ measureText: () => ({ width: 10 }) }, 1280, 720).shapes[0];
+  assert.ok(Math.abs(starts[1] - cells[0]) < 1e-9);
+  assert.ok(starts[2] > cells[0] + cells[1] + cells[0] * 0.4);
+  assert.ok(Math.abs(width - starts[2] - cells[2]) < 1e-9);
 });
 
 test("count-in dots go out one a beat", () => {
