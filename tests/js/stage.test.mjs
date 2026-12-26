@@ -36,7 +36,7 @@ test("the page puts the colour, the dots and the lines where the build says, for
         for (const { time, lines: promised } of moments) {
           const found = linesOnScreen(lines, time).map((shown) => ({ line: shown.index, place: shown.line.place, sweep: sweepAt(shown.line, time), dots: dotsAt(shown.line, time) }));
           assert.deepEqual(found.map(({ sweep, ...rest }) => rest), promised.map(({ sweep, ...rest }) => rest), `${timing.id} ${speed} at ${time}`);
-          found.forEach(({ sweep }, index) => assert.ok(Math.abs(sweep - promised[index].sweep) < 1e-3, `${timing.id} ${speed} at ${time}`));
+          for (const [index, { sweep }] of found.entries()) assert.ok(Math.abs(sweep - promised[index].sweep) < 1e-3, `${timing.id} ${speed} at ${time}`);
         }
       }
     }
