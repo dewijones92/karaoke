@@ -10,6 +10,22 @@ const tooSmall = () =>
     .filter(({ box }) => box.height < 44 || box.width < 44 || box.left < -0.5 || box.right > innerWidth + 0.5)
     .map(({ name, box }) => `${name} ${Math.round(box.width)}x${Math.round(box.height)} at ${Math.round(box.left)}`);
 
+const drawnAnew = async () => {
+  const canvas = document.querySelector("#stage");
+  const box = canvas.getBoundingClientRect();
+  const ratio = Math.min(devicePixelRatio, 2);
+  const whole = document.documentElement.classList.contains("immersive") === (innerWidth > innerHeight && innerHeight <= 500);
+  if (!whole || canvas.width !== Math.round(box.width * ratio) || canvas.height !== Math.round(box.height * ratio)) return false;
+  await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+  return true;
+};
+
+const turnTo = async (page, size) => {
+  await page.setViewportSize(size);
+  await page.waitForFunction((width) => innerWidth === width, size.width);
+  await expect.poll(() => page.evaluate(drawnAnew)).toBe(true);
+};
+
 const sideways = () => document.documentElement.scrollWidth - innerWidth;
 
 test("everything is big enough for a finger and nothing scrolls sideways", async ({ page }, { project }) => {
@@ -20,8 +36,7 @@ test("everything is big enough for a finger and nothing scrolls sideways", async
   await page.screenshot({ path: `test-results/phone/${project.name}-list.png`, caret: "initial" });
   await open(page, "./?song=reasons");
   for (const size of [page.viewportSize(), turned(page.viewportSize())]) {
-    await page.setViewportSize(size);
-    await page.waitForTimeout(300);
+    await turnTo(page, size);
     expect(await page.evaluate(tooSmall)).toEqual([]);
     expect(await page.evaluate(sideways)).toBeLessThanOrEqual(0);
     await page.screenshot({ path: `test-results/phone/${project.name}-${size.width}x${size.height}.png`, caret: "initial" });
@@ -36,7 +51,7 @@ test("a tap starts the song, and the words follow it upright and sideways", asyn
   const upright = page.viewportSize();
   const both = [upright, turned(upright)];
   const singAt = async (size) => {
-    await page.setViewportSize(size);
+    await turnTo(page, size);
     await page.evaluate((at) => window.karaoke.player.seek(at), line.start);
     await expect(page.locator("#play")).toHaveAttribute("data-state", "playing");
   };
