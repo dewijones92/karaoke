@@ -362,7 +362,9 @@ async function main() {
   frame();
   window.karaoke = { player, stage, state, song };
   document.documentElement.dataset.ready = "yes";
-  lookForNewer = stayUpToDate(() => state.saving || player.playing || (Boolean(player.context) && !state.outdated));
+  lookForNewer = stayUpToDate(
+    () => state.saving || player.playing || player.loading || (Boolean(player.context) && !(state.outdated && (state.trouble || player.offset === 0))),
+  );
   const missing = [];
   for (const name of names.filter((each) => !images[each])) {
     try {

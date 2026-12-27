@@ -204,6 +204,31 @@ it("a song that was replaced while the page was open comes by itself, and can be
   await startPlaying(page);
 });
 
+it("a failed save of a replaced song does not lose the place when paused", async ({ page, site: { address, publish } }) => {
+  await page.goto(`${address}?song=moon`);
+  await ready(page);
+  await installed(page);
+  await startPlaying(page);
+  await page.evaluate(() => window.karaoke.player.seek(40));
+  await expect(page.locator("#play")).toHaveAttribute("data-state", "playing", { timeout: 30_000 });
+  publish(newerVersion(otherSong));
+  await page.locator("#offline-save").click();
+  await expect(page.locator("#offline p")).toContainText("沒有存完", { timeout: 30_000 });
+  await page.evaluate(async () => {
+    const registration = await navigator.serviceWorker.getRegistration();
+    while (!registration.waiting) await new Promise((done) => setTimeout(done, 50));
+  });
+  await page.locator("#play").click();
+  await expect(page.locator("#play")).toHaveAttribute("data-state", "paused");
+  await page.waitForTimeout(1500);
+  await expect(page).toHaveTitle("月亮代表我的心｜卡拉OK");
+  const paused = await page.evaluate(() => window.karaoke.player.position);
+  expect(paused).toBeGreaterThanOrEqual(40);
+  await page.locator("#play").click();
+  await expect(page.locator("#play")).toHaveAttribute("data-state", "playing", { timeout: 30_000 });
+  expect(await page.evaluate(() => window.karaoke.player.position)).toBeGreaterThanOrEqual(paused - 0.05);
+});
+
 it("half a song and an old copy can be removed", async ({ page, site: { address } }) => {
   const songs = async () => (await cacheNames(page)).filter((name) => name.startsWith("karaoke-song-"));
   await page.goto(`${address}?song=moon`);

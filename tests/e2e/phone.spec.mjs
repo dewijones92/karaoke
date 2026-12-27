@@ -103,6 +103,8 @@ test("a connection that drops before the song starts says so, and one tap tries 
   await page.route(/\.mp3$/, (route) => route.abort());
   await page.locator("#start").tap();
   await expect(page.locator("#retry")).toBeVisible({ timeout: 20_000 });
+  await expect(page.locator("#status span")).toBeVisible();
+  await expect(page.locator("#status span")).toContainText("音樂載入失敗");
   await page.unroute(/\.mp3$/);
   await page.locator("#retry").tap();
   await expect(page.locator("#play")).toHaveAttribute("data-state", "playing", { timeout: 60_000 });
@@ -125,5 +127,7 @@ test("a phone call leaves the song waiting at the same word", async ({ page }) =
   expect(heard).toBeLessThan(42.5);
   await page.locator("#play").tap();
   await expect(page.locator("#play")).toHaveAttribute("data-state", "playing", { timeout: 30_000 });
-  expect(await page.evaluate(() => window.karaoke.player.position)).toBeLessThan(heard + 2);
+  const again = await page.evaluate(() => window.karaoke.player.position);
+  expect(again).toBeGreaterThanOrEqual(heard - 0.05);
+  expect(again).toBeLessThan(heard + 2);
 });
