@@ -334,13 +334,25 @@ test("the sample song has words with spaces, no pinyin and no singer", async ({ 
 test("a reader skips what it does not know, and says so when the format is too new", async ({ page }) => {
   await page.route("**/songs/moon/song.json", async (route) => {
     const song = await (await route.fetch()).json();
-    song.tracks.push({ ...song.tracks[0], content: "violin" }, { ...song.tracks[0], type: "audio/opus" });
-    song.files.push({ ...song.files[0], kind: "score" }, { ...song.files[0], content: "violinOnly" });
+    song.tracks.push(
+      { ...song.tracks[0], content: "violin" },
+      { ...song.tracks[0], type: "audio/opus" },
+      { ...song.tracks[0], speed: "fast" },
+      { ...song.tracks[0], key: "higher" },
+    );
+    song.files.push(
+      { ...song.files[0], kind: "score" },
+      { ...song.files[0], content: "violinOnly" },
+      { ...song.files[0], type: "video/webm" },
+      { ...song.files[0], speed: "slow" },
+      { ...song.files[0], key: "low" },
+    );
     song.somethingNew = true;
     await route.fulfill({ json: song });
   });
   await open(page);
   await expect(page.locator("#downloads a")).toHaveCount(4);
+  expect(await page.evaluate(() => Object.keys(window.karaoke.song.tracks).filter((name) => name.includes("fast") || name.includes("higher")))).toEqual([]);
   await startPlaying(page);
   await page.route("**/songs/index.json", async (route) => route.fulfill({ json: { ...(await (await route.fetch()).json()), format: 2 } }));
   await page.reload();

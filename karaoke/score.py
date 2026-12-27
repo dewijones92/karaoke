@@ -146,10 +146,11 @@ class Song:
             if "vocals" in self.stems:
                 raise ValueError(f"{line['text']}: the singer needs pinyin")
             last = len(tokens) - 1
-            return [
-                ({"char": token.replace("~", "").removesuffix("-"), "space": i < last and not token.endswith("-"), "gap": i in gaps}, 1 + token.count("~"))
-                for i, token in enumerate(tokens)
-            ]
+            out = []
+            for i, token in enumerate(tokens):
+                clean = token.replace("~", "")
+                out.append(({"char": clean.removesuffix("-"), "space": i < last and not clean.endswith("-"), "gap": i in gaps}, 1 + token.count("~")))
+            return out
         readings = line["pinyin"].split()
         if len(tokens) != len(readings):
             raise ValueError(f"{line['text']}: {len(tokens)} characters but {len(readings)} readings")

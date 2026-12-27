@@ -312,7 +312,7 @@ jobs:
         with: { node-version: 24, cache: npm }
       - run: npm ci
       - run: sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends fonts-noto-color-emoji
-      - run: npx playwright test --project laptop tests/e2e/live.spec.mjs
+      - run: npx playwright test --project=laptop tests/e2e/live.spec.mjs
         env: { LIVE_URL: "${{ needs.publish.outputs.address }}" }
       - uses: actions/upload-artifact@v7
         if: always()

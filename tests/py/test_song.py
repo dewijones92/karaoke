@@ -289,6 +289,19 @@ def test_a_song_in_words_instead_of_characters():
     assert [credit["role"] for credit in sample.credits()] == ["words", "music", "piano"]
 
 
+def test_a_hyphenated_syllable_with_a_slur_keeps_the_word_together(tmp_path):
+    data = json.loads((ROOT / "tests" / "songs" / "sample" / "song.json").read_text("utf8"))
+    data["lines"][2]["text"] = "da ri-~ mo fen"
+    (tmp_path / "song.json").write_text(json.dumps(data), "utf8")
+    third = Song(tmp_path).timing()["speeds"]["normal"]["lines"][2]
+    assert [(s["char"], s.get("space", False), len(s["notes"])) for s in third["syllables"]] == [
+        ("da", True, 1),
+        ("ri", False, 2),
+        ("mo", True, 1),
+        ("fen", False, 1),
+    ]
+
+
 def test_a_singer_needs_pinyin(tmp_path):
     data = json.loads((ROOT / "tests" / "songs" / "sample" / "song.json").read_text("utf8"))
     data["voice"] = {"tonic": 0}

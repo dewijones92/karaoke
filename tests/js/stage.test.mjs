@@ -3,6 +3,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { paddingOf, sameBeat } from "../../web/player.js";
+import { readList, readSong } from "../../web/song.js";
 import { Stage, dotsAt, linesOnScreen, pictureAt, sweepAt } from "../../web/stage.js";
 import { STRINGS } from "../../web/strings.js";
 
@@ -88,6 +89,39 @@ test("an encoder's leading silence is skipped only when the decoder left it in",
 
 test("both languages have every label", () => {
   assert.deepEqual(Object.keys(STRINGS.zh), Object.keys(STRINGS.en));
+});
+
+test("readSong skips unknown track speeds, keys, contents and types, and unknown download types, speeds and keys", () => {
+  const baseTrack = { content: "piano", speed: "normal", key: "original", type: "audio/mpeg", sampleRate: 44100, pieces: [{ address: "a/piano.0.mp3", samples: 44100, from: 0 }] };
+  const baseFile = { kind: "film", content: "withSinger", type: "video/mp4", speed: "normal", key: "original", address: "download/a.mp4", bytes: 100 };
+  const song = readSong(
+    {
+      format: 1,
+      pictures: { sky: { address: "a/sky.webp" } },
+      tracks: [
+        baseTrack,
+        { ...baseTrack, speed: "fast" },
+        { ...baseTrack, key: "higher" },
+        { ...baseTrack, content: "violin" },
+        { ...baseTrack, type: "audio/opus" },
+      ],
+      files: [
+        baseFile,
+        { ...baseFile, type: "video/webm", address: "download/a.webm" },
+        { ...baseFile, speed: "slow", address: "download/slow.mp4" },
+        { ...baseFile, key: "low", address: "download/low.mp4" },
+        { ...baseFile, kind: "sound", content: "withoutSinger", type: "audio/mpeg", address: "download/a.mp3" },
+        { ...baseFile, kind: "sound", content: "withoutSinger", type: "audio/flac", address: "download/a.flac" },
+      ],
+    },
+    "https://example.com/karaoke/songs/sample/song.json",
+  );
+  assert.deepEqual(Object.keys(song.tracks), ["normal original"]);
+  assert.deepEqual(
+    song.downloads.map((file) => file.address),
+    ["https://example.com/karaoke/songs/sample/download/a.mp4", "https://example.com/karaoke/songs/sample/download/a.mp3"],
+  );
+  assert.throws(() => readList({ format: 2, songs: [] }, "https://example.com/karaoke/songs/index.json"));
 });
 
 test("the labels in the page before any script runs are the Chinese ones", () => {
