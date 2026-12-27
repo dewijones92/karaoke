@@ -1,13 +1,14 @@
 """Puts the page, the fonts, the timing table and the pictures into one static folder."""
 import argparse
+import hashlib
 import json
 import os
 import re
 import shutil
 import urllib.parse
-import urllib.request
 from pathlib import Path
 
+from karaoke.download import download
 from karaoke.score import ROOT, load
 
 FONTS_COMMIT = "d50d12f162efc7bde4ce60f64b03949c56c9f317"
@@ -39,6 +40,11 @@ def letters():
     return "".join(sorted(c for c in text if ord(c) >= 32 and ord(c) < 0x1F000))
 
 
+def fonts_key():
+    """Changes only when other font files are wanted."""
+    return hashlib.sha256(json.dumps([FONTS_COMMIT, sorted(path for path, _ in FONTS.values())]).encode()).hexdigest()[:16]
+
+
 def fonts(source, web, plain):
     from fontTools import subset
     from fontTools.ttLib import TTFont
@@ -50,7 +56,7 @@ def fonts(source, web, plain):
     for name, (path, axes) in FONTS.items():
         original = source / f"{name}-{FONTS_COMMIT[:8]}.ttf"
         if not original.exists():
-            urllib.request.urlretrieve(f"https://raw.githubusercontent.com/google/fonts/{FONTS_COMMIT}/{urllib.parse.quote(path)}", original)
+            download(f"https://raw.githubusercontent.com/google/fonts/{FONTS_COMMIT}/{urllib.parse.quote(path)}", original)
         font = TTFont(original)
         if axes:
             font = instancer.instantiateVariableFont(font, axes)

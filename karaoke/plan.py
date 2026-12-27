@@ -4,7 +4,7 @@ import hashlib
 import json
 
 from karaoke.score import ROOT, load, variant
-from karaoke.site import songs
+from karaoke.site import fonts_key, songs
 
 VIDEO_PARTS = 4
 
@@ -51,3 +51,4 @@ if __name__ == "__main__":
     else:
         for name, value in jobs().items():
             print(f"{name}={json.dumps(value)}")
+        print(f"fonts={fonts_key()}")

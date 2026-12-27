@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { open, startPlaying } from "./helpers.mjs";
+import { faultsOnScreen, open, startPlaying } from "./helpers.mjs";
 
 const SIZES = {
   "phone-portrait": { width: 390, height: 844 },
@@ -102,63 +102,6 @@ test("changing the speed keeps the place in the song", async ({ page }) => {
   expect(await page.evaluate(() => window.karaoke.player.offset)).toBeGreaterThan(90);
 });
 
-const faultsOnScreen = () => {
-  const { stage } = window.karaoke;
-  const canvas = document.querySelector("#stage");
-  const context = canvas.getContext("2d");
-  const out = [];
-  const { width, height } = canvas;
-  const immersive = document.documentElement.classList.contains("immersive");
-  const bar = immersive ? document.querySelector("#bar").offsetHeight * (height / canvas.getBoundingClientRect().height) : 0;
-  if (stage.card(context, width, height).creditWidth > width * 0.95) out.push("the names of the writers are cut off");
-  for (const lift of new Set([0, bar])) {
-    const side = stage.sideTitle(context, width, height, lift);
-    const sideLeft = side.x - side.size * 0.6;
-    if (side.x + side.size * 0.6 > width || side.top < 0 || side.bottom > height - lift || side.size < 12) out.push(`title ${JSON.stringify(side)}`);
-    const boxes = stage.lines.map((line, index) => ({ line, index, ...stage.place(context, width, height, { line, index }, lift) }));
-    for (const box of boxes) {
-      const words = box.line.syllables.map((s) => s.char).join("");
-      if (box.x < 0 || box.x + box.width > width || box.y < 0 || box.y + box.height > height - lift) out.push(`${words} is cut off`);
-      if (box.x + box.width > sideLeft && box.y < side.bottom) out.push(`${words} meets the title`);
-      box.line.syllables.forEach((syllable, place) => {
-        context.font = `600 ${box.size * 0.37}px KaraokeLatin`;
-        if (context.measureText(syllable.pinyin).width > box.cells[place]) out.push(`${syllable.pinyin} is wider than its character`);
-      });
-    }
-    const top = boxes.find((b) => b.line.slot === 0);
-    const low = boxes.find((b) => b.line.slot === 1);
-    if (top.y + top.height > low.y + 1) out.push("the two lines overlap");
-    for (const box of boxes) {
-      for (const dot of stage.dots(box, box.line)) {
-        const edge = dot.radius * 1.35;
-        const other = box.line.slot === 0 ? low : top;
-        const words = { top: other.y, bottom: other.y + other.size * 1.55 };
-        if (dot.y + edge > words.top && dot.y - edge < words.bottom) out.push(`dots of line ${box.index} cover the other line`);
-        if (dot.x - edge < 0 || dot.y - edge < 0) out.push(`dots of line ${box.index} leave the screen`);
-      }
-    }
-  }
-  const name = (element) => element.id || element.textContent.trim() || element.getAttribute("aria-label");
-  const shown = [...document.querySelectorAll("button, a, .options span, .name, .time, h2, legend, summary")]
-    .filter((element) => element.checkVisibility())
-    .map((element) => ({ element, box: element.getBoundingClientRect() }));
-  for (const { element, box } of shown) {
-    if (box.left < -0.5 || box.right > innerWidth + 0.5) out.push(`${name(element)} leaves the screen`);
-    if (element.scrollWidth > element.clientWidth + 1 && getComputedStyle(element).display !== "inline") out.push(`${name(element)} has cut-off text`);
-  }
-  shown.forEach((a, index) => {
-    for (const b of shown.slice(index + 1)) {
-      if (a.element.contains(b.element) || b.element.contains(a.element)) continue;
-      if (Boolean(a.element.closest("#screen")) !== Boolean(b.element.closest("#screen"))) continue;
-      const wide = Math.min(a.box.right, b.box.right) - Math.max(a.box.left, b.box.left);
-      const high = Math.min(a.box.bottom, b.box.bottom) - Math.max(a.box.top, b.box.top);
-      if (wide > 1 && high > 1) out.push(`${name(a.element)} overlaps ${name(b.element)}`);
-    }
-  });
-  if (document.documentElement.scrollWidth > innerWidth) out.push("the page scrolls sideways");
-  return out;
-};
-
 for (const [name, viewport] of Object.entries(SIZES)) {
   test(`words fit and nothing overlaps: ${name}`, async ({ page }) => {
     await page.setViewportSize(viewport);
@@ -203,6 +146,7 @@ test("full screen hides the controls while the song plays, and a tap brings them
   await expect(page.locator("html")).toHaveClass(/quiet/, { timeout: 10_000 });
   await page.evaluate(() => window.karaoke.player.seek(94));
   await page.waitForTimeout(700);
+  await expect(page.locator("html")).toHaveClass(/quiet/, { timeout: 15_000 });
   await page.screenshot({ path: "test-results/shots/tv-full-screen.png" });
   await page.locator("#stage").click();
   await expect(page.locator("html")).not.toHaveClass(/quiet/);
@@ -368,15 +312,29 @@ test("a song without a singer plays with the piano and the moving words", async 
   expect(troubles).toEqual([]);
 });
 
-test("a failed track says so, and play tries again", async ({ page }) => {
+test("a failed track says so, and one press tries again", async ({ page }) => {
   await open(page);
-  await page.route(/piano\.mp3$/, (route) => route.abort());
+  await page.route(/piano\.0\.mp3$/, (route) => route.abort());
   await page.locator("#start").click();
   await expect(page.locator("#status")).toContainText("音樂載入失敗");
-  await page.unroute(/piano\.mp3$/);
-  await page.locator("#play").click();
+  await page.unroute(/piano\.0\.mp3$/);
+  await page.locator("#retry").click();
   await expect(page.locator("#play")).toHaveAttribute("data-state", "playing", { timeout: 60_000 });
   await expect(page.locator("#status")).toBeHidden();
+});
+
+test("a song that waits stays quiet when the internet comes back", async ({ page }) => {
+  await open(page);
+  await startPlaying(page);
+  await page.locator("#play").click();
+  await page.route(/\.mp3$/, (route) => route.abort());
+  await page.locator("#key label", { has: page.locator('[value="high"]') }).click();
+  await expect(page.locator("#retry")).toBeVisible({ timeout: 20_000 });
+  await page.unroute(/\.mp3$/);
+  await page.evaluate(() => window.dispatchEvent(new Event("online")));
+  await expect.poll(() => page.evaluate(() => window.karaoke.player.ready)).toBe(true);
+  await expect(page.locator("#status")).toBeHidden();
+  await expect(page.locator("#play")).toHaveAttribute("data-state", "paused");
 });
 
 test("every download is there and plays", async ({ page }) => {

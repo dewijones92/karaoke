@@ -1,10 +1,10 @@
 """Two Mandarin speech recognisers write down what they hear, one line of the song at a time."""
-import hashlib
 import re
 import tarfile
-import urllib.request
 from difflib import SequenceMatcher
 from pathlib import Path
+
+from karaoke.download import download
 
 RATE = 16000
 NEAR = [{"n", "l"}, {"z", "zh"}, {"c", "ch"}, {"s", "sh"}, {"b", "p"}, {"d", "t"}, {"g", "k"}, {"j", "q", "x"}, {"f", "h"}]
@@ -21,11 +21,7 @@ def fetch(name, digest):
     if not folder.exists():
         FOLDER.mkdir(parents=True, exist_ok=True)
         packed = FOLDER / f"{name}.tar.bz2"
-        urllib.request.urlretrieve(f"{MODELS}{name}.tar.bz2", packed)
-        with packed.open("rb") as file:
-            found = hashlib.file_digest(file, "sha256").hexdigest()
-        if found != digest:
-            raise RuntimeError(f"{name} is not the file we expect: {found}")
+        download(f"{MODELS}{name}.tar.bz2", packed, digest)
         with tarfile.open(packed) as archive:
             archive.extractall(FOLDER, filter="data")
         packed.unlink()
