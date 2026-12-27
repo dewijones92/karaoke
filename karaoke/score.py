@@ -1,5 +1,6 @@
 """A song folder becomes notes, syllables and one timing table that audio, page and video all read."""
 import json
+import os
 import re
 import unicodedata
 from dataclasses import dataclass
@@ -7,8 +8,17 @@ from fractions import Fraction
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+SONGS = Path(os.environ.get("SONGS", ROOT / "songs"))
 DEGREE = {"1": 0, "2": 2, "3": 4, "4": 5, "5": 7, "6": 9, "7": 11}
 BREATH_BEATS = 0.22
+FORMAT = 1
+LONG_REST = 6
+LINE_LEAD = 3.4
+DOTS_LEAD = 1.2
+LINGER = 0.35
+GROUP_LINGER = 1.4
+VOICE_CREDIT = {"role": "voice", "name": {"zh": "千亞紀 CHiAKi (DiffSinger)", "en": "CHiAKi (DiffSinger)"}}
+PIANO_CREDIT = {"role": "piano", "name": {"zh": "Salamander Grand Piano・Alexander Holm", "en": "Salamander Grand Piano, Alexander Holm"}, "licence": "CC BY 3.0"}
 GAP = "|"
 
 
@@ -78,6 +88,30 @@ class Clock:
         return self.lead + self.table[index] + part * (self.table[index + 1] - self.table[index])
 
 
+def lit(beats, start):
+    """When each dot of a count-in is lit. They come on together, a beat and a half early, and go out one a beat, the one next to the words last."""
+    if not beats:
+        return []
+    step = beats[1] - beats[0]
+    return [{"from": round(max(0, beats[0] - step * 1.5), 4), "until": round(min(beat + step, start), 4)} for beat in reversed(beats)]
+
+
+def on_screen(lines):
+    """Lines without a long rest between them take turns above and below. Each one comes up when the one before it in its place has gone."""
+    groups = []
+    for index, line in enumerate(lines):
+        if index == 0 or line["start"] - lines[index - 1]["end"] > LONG_REST:
+            groups.append([])
+        groups[-1].append(line)
+    out = []
+    for group in groups:
+        for index, line in enumerate(group):
+            appears = group[index - 2]["end"] + LINGER if index >= 2 else group[0]["start"] - LINE_LEAD - (DOTS_LEAD if line["dots"] else 0)
+            leaves = line["end"] + LINGER if index + 2 < len(group) else group[-1]["end"] + GROUP_LINGER
+            out.append({"picture": line["picture"], "place": ("upper", "lower")[index % 2], "appears": round(max(0, appears), 4), "leaves": round(leaves, 4), **line})
+    return out
+
+
 class Song:
     def __init__(self, folder):
         self.folder = Path(folder)
@@ -103,21 +137,37 @@ class Song:
         self.lines = self.align()
         self.keep_tempo_while_sung()
 
+    def syllables_of(self, line):
+        """The words of a line. With pinyin every character stands alone; without it, `hap- py` is one word and everything else ends with a space."""
+        tokens = line["text"].split()
+        gaps = {index - order for order, index in enumerate(i for i, token in enumerate(tokens) if token == GAP)}
+        tokens = [token for token in tokens if token != GAP]
+        if "pinyin" not in line:
+            if "vocals" in self.stems:
+                raise ValueError(f"{line['text']}: the singer needs pinyin")
+            last = len(tokens) - 1
+            out = []
+            for i, token in enumerate(tokens):
+                clean = token.replace("~", "")
+                out.append(({"char": clean.removesuffix("-"), "space": i < last and not clean.endswith("-"), "gap": i in gaps}, 1 + token.count("~")))
+            return out
+        readings = line["pinyin"].split()
+        if len(tokens) != len(readings):
+            raise ValueError(f"{line['text']}: {len(tokens)} characters but {len(readings)} readings")
+        return [
+            ({"char": token.replace("~", ""), "pinyin": unicodedata.normalize("NFC", reading), "gap": i in gaps}, 1 + token.count("~"))
+            for i, (token, reading) in enumerate(zip(tokens, readings))
+        ]
+
     def align(self):
         sung = [note for note in self.notes if note.sung]
         lines, at = [], 0
         for line in self.data["lines"]:
             syllables = []
-            tokens, readings = line["text"].split(), line["pinyin"].split()
-            gaps = {index - order for order, index in enumerate(i for i, token in enumerate(tokens) if token == GAP)}
-            tokens = [token for token in tokens if token != GAP]
-            if len(tokens) != len(readings):
-                raise ValueError(f"{line['text']}: {len(tokens)} characters but {len(readings)} readings")
-            for index, (token, reading) in enumerate(zip(tokens, readings)):
-                count = 1 + token.count("~")
+            for words, count in self.syllables_of(line):
                 if at + count > len(sung):
-                    raise ValueError(f"no note left for {token} in {line['text']}")
-                syllables.append({"char": token.replace("~", ""), "pinyin": unicodedata.normalize("NFC", reading), "notes": sung[at : at + count], "gap": index in gaps})
+                    raise ValueError(f"no note left for {words['char']} in {line['text']}")
+                syllables.append({**words, "notes": sung[at : at + count]})
                 at += count
             lines.append({"picture": line["picture"], "syllables": syllables})
         if at != len(sung):
@@ -170,14 +220,13 @@ class Song:
                     "picture": line["picture"],
                     "start": at(first),
                     "end": at(line["release"]),
-                    "dots": [at(first - k) for k in range(dots, 0, -1)],
+                    "dots": lit([at(first - k) for k in range(dots, 0, -1)], at(first)),
                     "syllables": [
                         {
                             "char": s["char"],
-                            "pinyin": s["pinyin"],
+                            **{name: s[name] for name in ("pinyin", "space", "gap") if s.get(name)},
                             "start": at(s["notes"][0].beat),
                             "end": at(self.syllable_end(line, i)),
-                            **({"gap": True} if s["gap"] else {}),
                             "notes": [[at(n.beat), at(min(n.beat + n.length, self.syllable_end(line, i))), n.pitch] for n in s["notes"]],
                         }
                         for i, s in enumerate(line["syllables"])
@@ -186,21 +235,27 @@ class Song:
                 previous = line["release"]
             speeds[speed] = {
                 "seconds": self.seconds(speed),
-                "lines": lines,
+                "lines": on_screen(lines),
                 "pictures": self.picture_cues(clock),
                 "sections": [{"id": name, "at": at(bar * self.beats_per_bar)} for name, bar in self.section_starts.items()],
                 "beats": [at(b) for b in range(self.end_beat + 1)],
             }
         return {
+            "format": FORMAT,
             "id": self.id,
             "title": self.data["title"],
             "credit": self.data["credit"],
+            "credits": self.credits(),
             "tonic": self.data["tonic"],
-            "stems": self.stems,
             "keys": self.data["keys"],
             "pictures": self.data["pictures"],
             "speeds": speeds,
         }
+
+    def credits(self):
+        """Who made what. The recordings of the singer and the piano are the same for every song."""
+        singer = [VOICE_CREDIT] if "vocals" in self.stems else []
+        return [{"role": role, "name": name} for role, name in self.data["credits"].items()] + singer + [PIANO_CREDIT]
 
     def picture_cues(self, clock):
         cues = [(cue["bar"] * self.beats_per_bar, cue["picture"]) for cue in self.data["instrumentalPictures"]]
@@ -213,7 +268,7 @@ class Song:
 
 
 def load(song_id):
-    return Song(ROOT / "songs" / song_id)
+    return Song(SONGS / song_id)
 
 
 def plain(reading):

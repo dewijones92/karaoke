@@ -10,8 +10,8 @@ from karaoke.chiaki import project
 from karaoke.listen import alike, recognised
 from karaoke.measure import envelope, faults, likeness, onsets, pitch_track, pitches, understood
 from karaoke.plan import jobs, moments, voice_key
-from karaoke.score import Song, degree_to_midi, load, parse_bar, plain, tone
-from karaoke.site import on_the_list, songs
+from karaoke.score import ROOT, Song, degree_to_midi, lit, load, on_screen, parse_bar, plain, tone
+from karaoke.site import songs
 
 
 @pytest.fixture(scope="module")
@@ -245,12 +245,6 @@ def test_a_new_song_does_not_take_the_first_place(tmp_path):
     assert songs(tmp_path) == ["moon", "zebra", "apple"]
 
 
-def test_the_card_of_a_song(moon):
-    card = on_the_list(moon)
-    assert card["picture"] == "songs/moon/pictures/lake.jpg"
-    assert card["seconds"] == moon.seconds("normal")
-
-
 def test_a_voice_is_kept_until_the_singer_gets_something_else_to_sing(tmp_path, moon):
     def changed(change):
         data = json.loads((moon.folder / "song.json").read_text("utf8"))
@@ -283,3 +277,61 @@ def test_the_build_finds_every_song_speed_and_key(moon):
     assert {("moon", v) for v in ("normal-3", "normal+0", "normal+3", "slow-3", "slow+0", "slow+3")} <= planned
     assert {job["song"] for job in jobs()["video"]} == set(songs())
     assert all(0 < at < moon.seconds("normal") for at in moments("moon"))
+
+
+def test_a_song_in_words_instead_of_characters():
+    sample = Song(ROOT / "tests" / "songs" / "sample")
+    first, second = sample.timing()["speeds"]["normal"]["lines"][:2]
+    assert [(s["char"], s.get("space", False)) for s in first["syllables"]] == [("ba", False), ("lo", True), ("mi", False), ("ra", True), ("tei", False)]
+    assert not any("pinyin" in s for s in first["syllables"])
+    assert [s.get("gap", False) for s in second["syllables"]] == [False, True, False]
+    assert sample.stems == ["piano", "guide"]
+    assert [credit["role"] for credit in sample.credits()] == ["words", "music", "piano"]
+
+
+def test_a_hyphenated_syllable_with_a_slur_keeps_the_word_together(tmp_path):
+    data = json.loads((ROOT / "tests" / "songs" / "sample" / "song.json").read_text("utf8"))
+    data["lines"][2]["text"] = "da ri-~ mo fen"
+    (tmp_path / "song.json").write_text(json.dumps(data), "utf8")
+    third = Song(tmp_path).timing()["speeds"]["normal"]["lines"][2]
+    assert [(s["char"], s.get("space", False), len(s["notes"])) for s in third["syllables"]] == [
+        ("da", True, 1),
+        ("ri", False, 2),
+        ("mo", True, 1),
+        ("fen", False, 1),
+    ]
+
+
+def test_a_singer_needs_pinyin(tmp_path):
+    data = json.loads((ROOT / "tests" / "songs" / "sample" / "song.json").read_text("utf8"))
+    data["voice"] = {"tonic": 0}
+    (tmp_path / "song.json").write_text(json.dumps(data), "utf8")
+    with pytest.raises(ValueError, match="needs pinyin"):
+        Song(tmp_path)
+
+
+def simple(start, dots=()):
+    return {"picture": "x", "start": start, "end": start + 2, "dots": list(dots), "syllables": []}
+
+
+def test_lines_take_turns_and_start_above_again_after_a_long_rest():
+    lines = on_screen([simple(10, [{}]), simple(12.2), simple(14.4), simple(40)])
+    assert [line["place"] for line in lines] == ["upper", "lower", "upper", "upper"]
+    assert [line["appears"] for line in lines] == [5.4, 6.6, 12.35, 36.6]
+    assert [line["leaves"] for line in lines] == [12.35, 17.8, 17.8, 43.4]
+
+
+def test_the_dots_come_together_and_go_out_one_a_beat():
+    assert [(dot["from"], dot["until"]) for dot in lit([6, 7, 8, 9], 10)] == [(4.5, 10), (4.5, 9), (4.5, 8), (4.5, 7)]
+    assert lit([], 10) == []
+
+
+@pytest.mark.parametrize("name", songs())
+@pytest.mark.parametrize("speed", ["normal", "slow"])
+def test_a_line_is_up_before_it_is_sung_and_never_two_in_one_place(name, speed):
+    lines = load(name).timing()["speeds"][speed]["lines"]
+    for line in lines:
+        assert line["appears"] <= line["start"] - 0.7 and line["leaves"] > line["end"]
+    for place in ("upper", "lower"):
+        here = [line for line in lines if line["place"] == place]
+        assert all(before["leaves"] <= after["appears"] for before, after in zip(here, here[1:]))

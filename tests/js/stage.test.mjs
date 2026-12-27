@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { paddingOf, sameBeat } from "../../web/player.js";
-import { Stage, arrangeLines, dotsAt, linesOnScreen, pictureAt, sweepAt } from "../../web/stage.js";
+import { readList, readSong } from "../../web/song.js";
+import { Stage, dotsAt, linesOnScreen, pictureAt, sweepAt } from "../../web/stage.js";
 import { STRINGS } from "../../web/strings.js";
 
 const line = (start, count = 2, dots = []) => ({
@@ -19,18 +21,35 @@ test("the sweep is in the middle of a character in the middle of its note", () =
   assert.equal(sweepAt(line(10), 13), 2);
 });
 
-test("lines take turns above and below, and start above again after a long rest", () => {
-  const placed = arrangeLines([line(10), line(12.2), line(14.4), line(40)]);
-  assert.deepEqual(placed.map((l) => [l.group, l.slot]), [[0, 0], [0, 1], [0, 0], [1, 0]]);
+test("a line comes and goes at its own times", () => {
+  const lines = [{ ...line(10), appears: 6, leaves: 13 }, { ...line(13), appears: 13, leaves: 16 }];
+  const shown = (time) => linesOnScreen(lines, time).map(({ index, opacity }) => [index, opacity]);
+  assert.deepEqual([5.9, 6.4, 13, 16].map(shown), [[], [[0, 1]], [[1, 0]], []]);
 });
 
-test("the next line is on screen before it is sung, and never two in one place", () => {
-  const lines = arrangeLines([line(10), line(12.2), line(14.4), line(16.6), line(40)]);
-  for (let time = 0; time < 45; time += 0.05) {
-    const slots = linesOnScreen(lines, time).map(({ line: l }) => l.slot);
-    assert.equal(new Set(slots).size, slots.length, `at ${time}`);
+test("the page puts the colour, the dots and the lines where the build says, for every song", () => {
+  for (const songs of [undefined, "tests/songs"]) {
+    const told = execFileSync("python3", ["-m", "karaoke.expected"], { env: { ...process.env, ...(songs && { SONGS: songs }) }, maxBuffer: 1e9 });
+    for (const { timing, expected } of JSON.parse(told)) {
+      for (const [speed, moments] of Object.entries(expected.speeds)) {
+        const { lines } = timing.speeds[speed];
+        assert.ok(moments.some((moment) => moment.lines.some((shown) => shown.dots === 4)) && moments.some((moment) => moment.lines.length === 2));
+        for (const { time, lines: promised } of moments) {
+          const found = linesOnScreen(lines, time).map((shown) => ({ line: shown.index, place: shown.line.place, sweep: sweepAt(shown.line, time), dots: dotsAt(shown.line, time) }));
+          assert.deepEqual(found.map(({ sweep, ...rest }) => rest), promised.map(({ sweep, ...rest }) => rest), `${timing.id} ${speed} at ${time}`);
+          for (const [index, { sweep }] of found.entries()) assert.ok(Math.abs(sweep - promised[index].sweep) < 1e-3, `${timing.id} ${speed} at ${time}`);
+        }
+      }
+    }
   }
-  for (const l of lines) assert.ok(linesOnScreen(lines, l.start - 0.7).some((s) => s.line === l));
+});
+
+test("words without pinyin are as wide as their letters, with room only between words", () => {
+  const words = { ...line(10, 3), syllables: [{ char: "ba", space: false }, { char: "lo", space: true }, { char: "mi" }] };
+  const stage = new Stage({ timing: { speeds: { normal: { lines: [words] } } }, speed: "normal" });
+  const { starts, cells } = stage.measure({ measureText: () => ({ width: 50 }) }, 1280, 720).shapes[0];
+  assert.ok(Math.abs(cells[0] - cells[2]) < 1e-9 && cells[1] > cells[0] * 1.2);
+  assert.ok(Math.abs(starts[1] - cells[0]) < 1e-9);
 });
 
 test("a pause inside a line leaves room before the next word", () => {
@@ -44,7 +63,7 @@ test("a pause inside a line leaves room before the next word", () => {
 });
 
 test("count-in dots go out one a beat", () => {
-  const counted = line(10, 2, [6, 7, 8, 9]);
+  const counted = line(10, 2, [10, 9, 8, 7].map((until) => ({ from: 4.5, until })));
   assert.deepEqual([4, 5, 6.5, 7.5, 8.5, 9.5, 10].map((t) => dotsAt(counted, t)), [0, 4, 4, 3, 2, 1, 0]);
 });
 
@@ -70,6 +89,39 @@ test("an encoder's leading silence is skipped only when the decoder left it in",
 
 test("both languages have every label", () => {
   assert.deepEqual(Object.keys(STRINGS.zh), Object.keys(STRINGS.en));
+});
+
+test("readSong skips unknown track speeds, keys, contents and types, and unknown download types, speeds and keys", () => {
+  const baseTrack = { content: "piano", speed: "normal", key: "original", type: "audio/mpeg", sampleRate: 44100, pieces: [{ address: "a/piano.0.mp3", samples: 44100, from: 0 }] };
+  const baseFile = { kind: "film", content: "withSinger", type: "video/mp4", speed: "normal", key: "original", address: "download/a.mp4", bytes: 100 };
+  const song = readSong(
+    {
+      format: 1,
+      pictures: { sky: { address: "a/sky.webp" } },
+      tracks: [
+        baseTrack,
+        { ...baseTrack, speed: "fast" },
+        { ...baseTrack, key: "higher" },
+        { ...baseTrack, content: "violin" },
+        { ...baseTrack, type: "audio/opus" },
+      ],
+      files: [
+        baseFile,
+        { ...baseFile, type: "video/webm", address: "download/a.webm" },
+        { ...baseFile, speed: "slow", address: "download/slow.mp4" },
+        { ...baseFile, key: "low", address: "download/low.mp4" },
+        { ...baseFile, kind: "sound", content: "withoutSinger", type: "audio/mpeg", address: "download/a.mp3" },
+        { ...baseFile, kind: "sound", content: "withoutSinger", type: "audio/flac", address: "download/a.flac" },
+      ],
+    },
+    "https://example.com/karaoke/songs/sample/song.json",
+  );
+  assert.deepEqual(Object.keys(song.tracks), ["normal original"]);
+  assert.deepEqual(
+    song.downloads.map((file) => file.address),
+    ["https://example.com/karaoke/songs/sample/download/a.mp4", "https://example.com/karaoke/songs/sample/download/a.mp3"],
+  );
+  assert.throws(() => readList({ format: 2, songs: [] }, "https://example.com/karaoke/songs/index.json"));
 });
 
 test("the labels in the page before any script runs are the Chinese ones", () => {
